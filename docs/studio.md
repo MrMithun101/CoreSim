@@ -37,3 +37,17 @@ Framing sets the navigation pivot. Frame all fits finite bodies rather than atte
 Schema 1 JSON stores authored transforms (quaternions in w,x,y,z order), primitive and shape dimensions, body and visual material settings, initial motion, projectile reference/launch vector, fixed rate, world gravity and camera pose. Shape IDs are cube/sphere/platform/ramp/wall/plane (0–5); finish IDs are steel/concrete/wood/rubber/plastic (1–5). The two sample files are portable examples. Save replaces its target by renaming a completed sibling temporary file. Load validates an isolated replacement before swapping worlds. Live solver contacts, motion in progress, undo history and selection are not serialized. The workspace limit is 2,048 objects; the reader limits file size to 2 MiB and nesting to 32 levels.
 
 See the [implementation report](studio-redesign-report.md) for validation and technical limits.
+
+## Particle Lab V1
+
+![100K particles in the native Particle Lab](images/particle-lab.png)
+
+This UI-test capture demonstrates the controls and rendering, not benchmark performance.
+
+Launch `./build-studio/coresim --scene particle-lab` or select **particle-lab** from the editor's scene menu (**Particle Lab** in the other scene selector). It starts paused with 10,000 particles. Choose **1K / 10K / 100K**, then **Resume**, **Pause**, **Single step**, or **Reset**. Fly with WASD/QE and right-drag to look. For a different reproducible seed, launch with `--seed 7`; `--objects` also accepts 1–100,000.
+
+**Serial CPU / Worker-pool CPU** switches the existing contiguous AoS particle kernel without resetting or copying simulation state. The pool uses the application's hardware-concurrency worker count; all tasks join before controls or rendering access particle data. Reset restores the exact initial particle state, resets ticks/timing, pauses, and reframes the camera. Presets preserve the seed/backend and restart paused. This workload uses zero acceleration and free flight at 120 Hz: it has no collisions, wrapping, or automatic respawning. Particles eventually leave the initial view; Reset returns them.
+
+The renderer reads particle storage directly into a reusable instance-matrix buffer and submits one cube draw, without building ECS entities. The dashboard reports FPS, frame history, last completed integration tick (including worker dispatch/join), active pool size, CPU render submission, particle-buffer capacity, and dropped simulation time. Particle-buffer memory excludes renderer matrices, driver allocations, and the worker pool. Render submission includes CPU matrix preparation, upload, and draw submission; it is **not GPU execution time**. Paused tick metrics retain the last sample; changing the backend clears them until the next tick. Vsync and rendering can dominate FPS even when integration gets faster.
+
+Use the standalone particle benchmark for repeated trials and speedup reports. Particle Lab V1 does not add CUDA execution, particle collisions, algorithm visualization, or one-click benchmark export; those are subsequent stages.

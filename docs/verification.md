@@ -265,3 +265,13 @@ The temporary tools/checkouts may be removed by the OS. For long-term use instal
 ## Milestone 1 history
 
 Before the renderer was added, Debug, Release, and ASan/UBSan builds passed all four then-existing CTest checks, including a five-frame window test. The project was recreated at the user's request after the original directory was removed. Git was reinitialized on `main`. The user subsequently requested frequent commits and pushes; the completed baseline and camera math were committed and pushed to `main` at the supplied GitHub repository.
+
+
+## Particle Lab V1 — 2026-11-21
+
+- Added a `particle-lab` Studio scene backed directly by the existing contiguous AoS particle simulation, with zero acceleration and a fixed 120 Hz timestep. Default 10K; UI presets 1K/10K/100K; CLI seed/count are retained by Reset.
+- Serial/worker-pool switching preserves state. Reset and presets restart paused. No particle ECS entities are allocated. One instanced cube draw uses a dedicated color shader, with reusable matrix storage.
+- Local Apple Silicon Release build: `build-particle-lab` (a clean build, because the older build directory stalled on file reads). The full CTest suite passed **84/84** tests. The Particle Lab session regression passed **159 assertions**: all three counts, exact every-tick CPU parity across repeated backend switches, paused and live playback, reset, invalid counts, missing-pool rejection, and leaving the scene.
+- Native UI tests additionally verify all three preset buttons, the actual backend dropdown, state preservation, pause/step/reset, 100K rendered objects in one draw (6,400,000 matrix-upload bytes), visible pixels outside the controls, and no OpenGL errors. The expanded UI suite passed again after those final interaction checks were added.
+- [Screenshot](images/particle-lab.png) is a native offscreen UI-test capture, not benchmark evidence. Live tick timing includes dispatch/join; CPU render submission includes matrix preparation/upload/draw submission, not GPU execution. Particle-buffer capacity excludes rendering and worker allocations.
+- No CUDA/HIP execution, particle collisions, automatic speedup claims, or benchmark-export UI is introduced by this stage.

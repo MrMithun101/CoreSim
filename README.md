@@ -12,6 +12,10 @@ cmake --build build-studio --parallel
 
 Click **Launch sphere** to try the flagship experiment. To build your own, choose **sandbox** in the scene selector. See the [Studio guide](docs/studio.md), [sample scenes](scenes), and [redesign implementation report](docs/studio-redesign-report.md). No CUDA or HIP installation is required for Studio.
 
+## Live Particle Lab
+
+Run `./build-studio/coresim --scene particle-lab`. Choose 1K, 10K, or 100K particles, switch serial/worker-pool CPU integration during playback, and inspect frame history, last-tick time, CPU render submission, and particle-buffer memory. Reset replays the same seed. This first version is zero-gravity free flight without collisions, rendered in one instanced cube draw; it uses the same CPU particle kernel as the headless benchmark. See the [controls and measurement limits](docs/studio.md#particle-lab-v1).
+
 ## Same-host CPU/CUDA profiling
 
 The [hardware study guide](docs/cuda-profiling.md) provides one reproducible command for correctness checks, separate upload/kernel/download timing and a same-machine CPU comparison. A [CPU-only rehearsal](benchmarks/results/particles-m21-cpu-rehearsal/report.md) demonstrates the format. Physical NVIDIA measurements remain pending.
