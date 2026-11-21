@@ -10,6 +10,7 @@ DemoScene::DemoScene(SceneConfig config) : config_(config) {
     if(config_.kind==SceneKind::sandbox || config_.kind==SceneKind::structural_lab){
         editor_=std::make_unique<SandboxEditor>(world_,config_.kind==SceneKind::structural_lab);return;
     }
+    if(config_.kind==SceneKind::particle_lab)return; // Studio owns contiguous particle storage.
     initial_motion_.reserve(config_.objects);
     if (config_.kind != SceneKind::collision_demo) { build_stress_scene(); return; }
     for (std::size_t i = 0; i < 100; ++i) {
@@ -87,9 +88,10 @@ void DemoScene::update(float delta_seconds) {
     }
 }
 glm::vec3 DemoScene::gravity() const noexcept {
-    return config_.kind == SceneKind::particle_storm ? glm::vec3(0) : glm::vec3(0,-9.81F,0);
+    return (config_.kind == SceneKind::particle_storm || config_.kind == SceneKind::particle_lab) ? glm::vec3(0) : glm::vec3(0,-9.81F,0);
 }
 Camera DemoScene::camera() const {
+    if(config_.kind==SceneKind::particle_lab)return Camera({22,16,28},-2.237F,-.42F);
     if(config_.kind==SceneKind::structural_lab)return Camera({4,5,11},-2.0F,-.25F);
     if(editor_) return Camera({9,7,12},-2.2143F,-.38F);
     if (config_.kind == SceneKind::collision_demo) { return Camera({16,18,27},-2.106F,-0.52F); }

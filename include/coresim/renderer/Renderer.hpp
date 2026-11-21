@@ -7,6 +7,7 @@
 #include <vector>
 #include <memory>
 #include <array>
+#include <coresim/particles/ParticleSimulation.hpp>
 
 namespace coresim {
 class World;
@@ -20,6 +21,8 @@ public:
     ~Renderer();
     void draw(int framebuffer_width, int framebuffer_height, const glm::mat4& view_projection,
               const World& world, RenderMode mode = RenderMode::instanced, glm::vec3 eye = {9,7,12});
+    void draw_particles(int width, int height, const glm::mat4& view_projection,
+                        std::span<const particles::Particle> particles);
     [[nodiscard]] const RenderStats& stats() const noexcept { return stats_; }
 private:
     struct Shadows;
@@ -29,6 +32,7 @@ private:
     Lighting individual_light_{}, instance_light_{};
     Shader shader_;
     Shader instanced_shader_;
+    Shader particle_shader_;
     std::array<std::vector<std::array<float, 16>>, 12> batches_;
     RenderStats stats_;
     Mesh cube_;

@@ -218,3 +218,47 @@ TEST_CASE("Launch velocity edits coalesce, validate and replay without moving th
     editor.launch();
     REQUIRE(body->velocity==glm::vec3(15,3,0));
 }
+
+TEST_CASE("Particle Lab replays seeded presets and preserves exact CPU parity across switches") {
+    JobSystem jobs(3);
+    for(const auto count:{1000U,10000U,100000U}) {
+        StudioSession session(scene_config("particle-lab",count,7));
+        REQUIRE(session.paused());
+        REQUIRE(session.scene().world().size()==0);
+        REQUIRE(session.particle_lab()->state().size()==count);
+        particles::ParticleSimulation reference({count,7,{0,0,0}});
+        session.advance(60);
+        REQUIRE(session.ticks()==0);
+        for(int tick=0;tick<12;++tick){
+            session.set_particle_parallel(tick%2==1);
+            session.request_step();session.advance(1,nullptr,&jobs);
+            (void)reference.step_serial();
+            REQUIRE(particles::compare(reference.state(),session.particle_lab()->state()).equal);
+            REQUIRE(session.ticks()==reference.ticks());
+            REQUIRE(session.particle_workers()==(tick%2==1?3:0));
+        }
+        session.reset();reference.reset();
+        REQUIRE(session.paused());REQUIRE(session.ticks()==0);
+        REQUIRE(particles::compare(reference.state(),session.particle_lab()->state()).equal);
+        REQUIRE(session.particle_tick_ms()==0);
+        session.request_step();
+        REQUIRE_THROWS(session.advance(0)); // No silent serial fallback when a pool is missing.
+        REQUIRE(session.ticks()==0);
+        REQUIRE(session.particle_lab()->ticks()==0);
+        REQUIRE_THROWS(session.select(scene_config("particle-lab",100001)));
+        REQUIRE(session.particle_lab()->state().size()==count);
+        session.set_particle_parallel(false);
+        session.set_paused(false);
+        session.advance(FixedStepper::step_seconds,nullptr,&jobs); // Rebase after Resume.
+        session.advance(FixedStepper::step_seconds,nullptr,&jobs);
+        (void)reference.step_serial();
+        session.set_particle_parallel(true);
+        session.advance(FixedStepper::step_seconds,nullptr,&jobs);
+        (void)reference.step_serial();
+        REQUIRE_FALSE(session.paused());
+        REQUIRE(session.ticks()==2);
+        REQUIRE(particles::compare(reference.state(),session.particle_lab()->state()).equal);
+        session.select(scene_config("sandbox"));
+        REQUIRE(session.particle_lab()==nullptr);
+    }
+}

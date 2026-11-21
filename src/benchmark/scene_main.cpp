@@ -33,6 +33,7 @@ int main(int argc,char** argv) {
             else if (key=="--seed") { seed=static_cast<std::uint32_t>(coresim::scene_integer(value,std::numeric_limits<std::uint32_t>::max(),true)); }
             else { throw std::invalid_argument("Unknown scene option"); }
         }
+        if(name=="particle-lab")throw std::invalid_argument("Use coresim_particle_runner for the Particle Lab workload");
         coresim::DemoScene scene(coresim::scene_config(name,objects,seed));
         coresim::PhysicsSystem physics(scene.gravity());
         std::unique_ptr<coresim::JobSystem> jobs;

@@ -57,7 +57,7 @@ void Application::update(const FrameStats& stats) {
     session_.advance(stats.delta_seconds,&profiler_,&jobs_);
     if (stats.frame_count > 0 && stats.elapsed_seconds >= next_title_update_) {
         std::ostringstream title;
-        title << std::fixed << std::setprecision(2) << "CoreSim Studio | " << scene_name(session_.scene().config().kind) << " | " << session_.scene().world().size()
+        title << std::fixed << std::setprecision(2) << "CoreSim Studio | " << scene_name(session_.scene().config().kind) << " | " << (session_.particle_lab()?session_.particle_lab()->state().size():session_.scene().world().size())
               << " entities | R reset | sim "
               << static_cast<double>(session_.ticks()) * FixedStepper::step_seconds
               << " s | dropped " << session_.dropped_seconds() << " s | FPS " << stats.fps
@@ -74,10 +74,12 @@ void Application::render() {
         if (width > 0 && height > 0) {
             const float aspect = static_cast<float>(width) / static_cast<float>(height);
             const auto start=Profiler::Clock::now();
-            renderer_.draw(width, height, camera_.projection(aspect) * camera_.view(), session_.scene().world(),RenderMode::instanced,camera_.position());
-            if(studio_panel_.analyze())studio_panel_.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-start).count());
+            if(const auto* particles=session_.particle_lab())
+                renderer_.draw_particles(width,height,camera_.projection(aspect)*camera_.view(),particles->state());
+            else renderer_.draw(width, height, camera_.projection(aspect) * camera_.view(), session_.scene().world(),RenderMode::instanced,camera_.position());
+            if(studio_panel_.analyze() || session_.particle_lab())studio_panel_.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-start).count());
         }
-        if(!session_.scene().editor())profiler_panel_.draw(profiler_,true);
+        if(!session_.scene().editor() && !session_.particle_lab())profiler_panel_.draw(profiler_,true);
         profiler_panel_.render();
     }
     ScopedProfiler presentation(&profiler_, ProfileSection::presentation);

@@ -83,6 +83,7 @@ Renderer::~Renderer()=default;
 Renderer::Renderer(const std::filesystem::path& shader_directory)
     : shaders_(shader_directory),shader_(shader_directory / "cube.vert", shader_directory / "cube.frag"),
       instanced_shader_(shader_directory / "instanced.vert", shader_directory / "cube.frag"),
+      particle_shader_(shader_directory / "particle.vert", shader_directory / "particle.frag"),
       cube_(cube_vertices, cube_indices), sphere_(make_sphere()) {
     auto locations=[](const Shader& s){return Lighting{s.uniform_location("u_vp"),s.uniform_location("u_light"),s.uniform_location("u_eye"),s.uniform_location("u_round"),s.uniform_location("u_depth")};};
     individual_light_=locations(shader_);instance_light_=locations(instanced_shader_);
@@ -154,5 +155,24 @@ void Renderer::draw(int framebuffer_width, int framebuffer_height,
     if(facility)glBindTexture(GL_TEXTURE_2D,0);
     glBindVertexArray(0);
     glUseProgram(0);
+}
+void Renderer::draw_particles(int width, int height, const glm::mat4& vp,
+                              std::span<const particles::Particle> particles) {
+    stats_={};
+    auto& batch=batches_[0];batch.clear();
+    if(width<=0 || height<=0)return;
+    glViewport(0,0,width,height);glEnable(GL_DEPTH_TEST);glDepthFunc(GL_LESS);glDepthMask(GL_TRUE);
+    glClearColor(.035F,.055F,.085F,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+    batch.reserve(particles.size());
+    for(const auto& p:particles){
+        const auto matrix=vp*glm::scale(glm::translate(glm::mat4(1),glm::vec3(p.x,p.y,p.z)),glm::vec3(.035F));
+        std::array<float,16> data;std::copy_n(glm::value_ptr(matrix),16,data.begin());batch.push_back(data);
+    }
+    if(!batch.empty()){
+        particle_shader_.bind();
+        cube_.draw_instanced(batch);
+        stats_={batch.size(),1,batch.size()*sizeof(batch[0])};
+    }
+    glBindVertexArray(0);glUseProgram(0);
 }
 } // namespace coresim

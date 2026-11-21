@@ -1,4 +1,5 @@
 #include <coresim/core/Window.hpp>
+#include <coresim/jobs/JobSystem.hpp>
 #include <coresim/ui/ProfilerPanel.hpp>
 #include <coresim/ui/StudioPanel.hpp>
 #include <coresim/studio/StudioSession.hpp>
@@ -16,6 +17,7 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
     ProfilerPanel ui(window);
     StudioPanel panel;
     StudioSession session;
+    JobSystem jobs(3);
     Renderer renderer(CORESIM_SHADER_DIR);
     auto camera=session.scene().camera();
     Profiler profiler;
@@ -38,9 +40,12 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
         ImGui::GetIO().DisplaySize={1280,720};
         ImGui::GetIO().DisplayFramebufferScale={1,1};
         if (panel.draw(session,camera)) { camera=session.scene().camera(); }
-        session.advance(0);
-        renderer.draw(1280,720,camera.projection(1280.F/720.F)*camera.view(),session.scene().world());
-        if(!session.scene().editor() || panel.analyze()) ui.draw(profiler,true);
+        session.advance(0,nullptr,&jobs);
+        const auto render_start=Profiler::Clock::now();
+        if(const auto* lab=session.particle_lab())renderer.draw_particles(1280,720,camera.projection(1280.F/720.F)*camera.view(),lab->state());
+        else renderer.draw(1280,720,camera.projection(1280.F/720.F)*camera.view(),session.scene().world());
+        panel.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-render_start).count());
+        if((!session.scene().editor() && !session.particle_lab()) || panel.analyze()) ui.draw(profiler,true);
         ui.render();
         REQUIRE(ImGui::GetDrawData()->TotalVtxCount>0);
         REQUIRE(glGetError()==GL_NO_ERROR);
@@ -131,6 +136,34 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
     session.set_paused(false);session.scene().editor()->launch();
     for(int i=0;i<120;++i)session.advance(FixedStepper::step_seconds);
     capture_lab(std::getenv("CORESIM_IMPACT_IMAGE"));
+    session.select(scene_config("particle-lab",100000,7));camera=session.scene().camera();
+    frame();frame();
+    REQUIRE(renderer.stats().objects==100000);
+    REQUIRE(renderer.stats().draw_calls==1);
+    REQUIRE(renderer.stats().uploaded_bytes==100000*16*sizeof(float));
+    std::vector<unsigned char> particle_pixels(1280*720*4);
+    glReadPixels(0,0,1280,720,GL_RGBA,GL_UNSIGNED_BYTE,particle_pixels.data());
+    std::size_t colored=0;
+    for(int y=0;y<720;++y)for(int x=400;x<1280;++x){
+        const auto i=static_cast<std::size_t>((y*1280+x)*4);
+        if(particle_pixels[i]>40 || particle_pixels[i+1]>40 || particle_pixels[i+2]>40)++colored;
+    }
+    REQUIRE(colored>1000); // Geometry is visible outside the control panel.
+    click(30,209);REQUIRE(session.particle_lab()->state().size()==1000);
+    click(63,209);REQUIRE(session.particle_lab()->state().size()==10000);
+    click(105,209);REQUIRE(session.particle_lab()->state().size()==100000);
+    const auto seeded=particles::digest(session.particle_lab()->state());
+    click(230,232);frame();click(90,272); // Allow the popup to settle before choosing a row.
+    REQUIRE(session.particle_parallel());
+    REQUIRE(particles::digest(session.particle_lab()->state())==seeded);
+    session.request_step();frame();REQUIRE(session.particle_workers()==3);
+    ImGui::GetIO().AddMousePosEvent(1200,650);frame();
+    capture_lab(std::getenv("CORESIM_PARTICLE_LAB_IMAGE"));
+    session.reset();frame();
+    click(40,87);REQUIRE_FALSE(session.paused());
+    click(40,87);REQUIRE(session.paused());
+    click(120,87);REQUIRE(session.ticks()==1);
+    click(200,87);REQUIRE(session.ticks()==0);
     glDeleteRenderbuffers(1,&depth);
     glDeleteTextures(1,&texture);
     glDeleteFramebuffers(1,&framebuffer);

@@ -200,7 +200,7 @@ bool EditorPanel::draw(StudioSession& session, Camera& camera) {
                                   : "Sandbox",
                               ImGuiComboFlags_WidthFitPreview)) {
             for (auto name : {"structural-lab", "sandbox", "collision-demo", "stress-tower",
-                              "sphere-rain", "particle-storm"}) {
+                              "sphere-rain", "particle-storm", "particle-lab"}) {
                 if (ImGui::Selectable(name)) {
                     try {
                         session.select(scene_config(name));

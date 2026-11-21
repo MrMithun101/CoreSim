@@ -4,6 +4,7 @@
 namespace coresim {
 std::string_view scene_name(SceneKind kind) {
     switch (kind) {
+    case SceneKind::particle_lab: return "particle-lab";
     case SceneKind::structural_lab: return "structural-lab";
     case SceneKind::sandbox: return "sandbox";
     case SceneKind::collision_demo: return "collision-demo";
@@ -22,7 +23,8 @@ void validate_scene_config(const SceneConfig& c) {
 }
 SceneConfig scene_config(std::string_view name, std::size_t objects, std::uint32_t seed) {
     SceneConfig c;
-    if (name == "structural-lab") { c.kind=SceneKind::structural_lab; c.objects=27; }
+    if (name == "particle-lab") { c.kind=SceneKind::particle_lab; c.objects=10000; }
+    else if (name == "structural-lab") { c.kind=SceneKind::structural_lab; c.objects=27; }
     else if (name == "sandbox") { c.kind=SceneKind::sandbox; c.objects=3; }
     else if (name == "collision-demo") { c.kind=SceneKind::collision_demo; c.objects=100; }
     else if (name == "stress-tower") { c.kind=SceneKind::stress_tower; c.objects=256; }
