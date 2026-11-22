@@ -44,10 +44,16 @@ ParticleSimulation::ParticleSimulation(std::span<const Particle> initial, Accele
     current_ = initial_;
     next_.resize(initial.size());
 }
+void ParticleSimulation::set_collision_mode(CollisionMode mode) {
+    if(JobSystem::is_worker_thread())throw std::logic_error("Collision mode requires a coordinator thread");
+    if(mode!=CollisionMode::off && mode!=CollisionMode::naive && mode!=CollisionMode::spatial)throw std::invalid_argument("Unknown collision mode");
+    if(mode==CollisionMode::naive && current_.size()>naive_limit)throw std::invalid_argument("Naive mode supports at most 2000 particles; choose the 1K preset first");
+    collision_mode_=mode;collision_stats_={};
+}
 void ParticleSimulation::reset() {
     if (JobSystem::is_worker_thread()) { throw std::logic_error("Particle reset requires a coordinator thread"); }
     std::copy(initial_.begin(), initial_.end(), current_.begin());
-    ticks_ = 0;
+    ticks_ = 0;collision_stats_={};
 }
 StepStats ParticleSimulation::step_serial() { return advance(nullptr); }
 StepStats ParticleSimulation::step_parallel(JobSystem& jobs) { return advance(&jobs); }
@@ -59,7 +65,13 @@ StepStats ParticleSimulation::advance(JobSystem* jobs) {
         for (auto i = begin; i < end; ++i) { next_[i] = detail::integrate(current_[i], acceleration_); }
     };
     const auto tasks = detail::dispatch(count, jobs, range);
+    ParticleCollisionStats collision;
+    if(collision_mode_!=CollisionMode::off){
+        collision=collide_particles(next_,collision_mode_);
+        for(const auto& p:next_)if(!detail::finite(p))throw std::overflow_error("Non-finite particle collision response");
+    }
     current_.swap(next_);
+    collision_stats_=collision;
     ++ticks_;
     return {count, tasks};
 }

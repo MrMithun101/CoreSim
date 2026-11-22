@@ -65,6 +65,10 @@ void StudioSession::request_step() noexcept {
         step_requested_ = true;
     }
 }
+void StudioSession::set_particle_collisions(particles::CollisionMode mode) {
+    if(!state_->particles)throw std::logic_error("Particle Lab is not active");
+    state_->particles->set_collision_mode(mode);particle_tick_ms_=0;
+}
 void StudioSession::set_particle_parallel(bool parallel) noexcept {
     if (particle_parallel_ == parallel)
         return;

@@ -1,4 +1,4 @@
-add_library(coresim_particles src/particles/CudaParticles.cpp src/particles/ParticleSimulation.cpp src/particles/ParticleRunner.cpp src/particles/SoASimulation.cpp src/particles/ParticleBenchmark.cpp)
+add_library(coresim_particles src/particles/ParticleCollisions.cpp src/particles/CudaParticles.cpp src/particles/ParticleSimulation.cpp src/particles/ParticleRunner.cpp src/particles/SoASimulation.cpp src/particles/ParticleBenchmark.cpp)
 target_include_directories(coresim_particles PUBLIC include)
 target_link_libraries(coresim_particles PUBLIC coresim_jobs)
 coresim_target_options(coresim_particles)

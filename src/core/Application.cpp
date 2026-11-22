@@ -75,11 +75,12 @@ void Application::render() {
             const float aspect = static_cast<float>(width) / static_cast<float>(height);
             const auto start=Profiler::Clock::now();
             if(const auto* particles=session_.particle_lab())
-                renderer_.draw_particles(width,height,camera_.projection(aspect)*camera_.view(),particles->state());
+                renderer_.draw_particles(width,height,camera_.projection(aspect)*camera_.view(),particles->state(),particles->collision_mode()!=particles::CollisionMode::off);
             else renderer_.draw(width, height, camera_.projection(aspect) * camera_.view(), session_.scene().world(),RenderMode::instanced,camera_.position());
             if(studio_panel_.analyze() || session_.particle_lab())studio_panel_.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-start).count());
         }
         if(!session_.scene().editor() && !session_.particle_lab())profiler_panel_.draw(profiler_,true);
+        studio_panel_.draw_particle_debug(session_,camera_);
         profiler_panel_.render();
     }
     ScopedProfiler presentation(&profiler_, ProfileSection::presentation);

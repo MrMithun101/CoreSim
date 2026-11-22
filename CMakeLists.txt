@@ -76,7 +76,7 @@ if(CORESIM_BUILD_APP)
     target_link_libraries(coresim_renderer PUBLIC coresim_scene PRIVATE coresim_glad)
     coresim_target_options(coresim_renderer)
 
-    add_library(coresim_ui src/ui/ProfilerPanel.cpp src/ui/StudioPanel.cpp src/ui/EditorPanel.cpp)
+    add_library(coresim_ui src/ui/ParticleInspector.cpp src/ui/ProfilerPanel.cpp src/ui/StudioPanel.cpp src/ui/EditorPanel.cpp)
     target_include_directories(coresim_ui PUBLIC include)
     target_link_libraries(coresim_ui PUBLIC coresim_core coresim_studio PRIVATE coresim_platform coresim_imgui)
     coresim_target_options(coresim_ui)

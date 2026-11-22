@@ -223,6 +223,7 @@ TEST_CASE("Particle Lab replays seeded presets and preserves exact CPU parity ac
     JobSystem jobs(3);
     for(const auto count:{1000U,10000U,100000U}) {
         StudioSession session(scene_config("particle-lab",count,7));
+        session.set_particle_collisions(particles::CollisionMode::off);
         REQUIRE(session.paused());
         REQUIRE(session.scene().world().size()==0);
         REQUIRE(session.particle_lab()->state().size()==count);
@@ -261,4 +262,27 @@ TEST_CASE("Particle Lab replays seeded presets and preserves exact CPU parity ac
         session.select(scene_config("sandbox"));
         REQUIRE(session.particle_lab()==nullptr);
     }
+}
+
+TEST_CASE("Particle Lab collision mode changes preserve state and enforce the naive limit") {
+    using particles::CollisionMode;
+    StudioSession session(scene_config("particle-lab",1000,7));
+    REQUIRE(session.particle_lab()->collision_mode()==CollisionMode::spatial);
+    const auto seeded=particles::digest(session.particle_lab()->state());
+    session.set_particle_collisions(CollisionMode::naive);
+    REQUIRE(particles::digest(session.particle_lab()->state())==seeded);
+    session.request_step();session.advance(0);
+    REQUIRE(session.particle_lab()->collision_stats().candidates==499500);
+    const auto stepped=particles::digest(session.particle_lab()->state());
+    session.set_particle_collisions(CollisionMode::spatial);
+    REQUIRE(particles::digest(session.particle_lab()->state())==stepped);
+    REQUIRE(session.ticks()==1);
+    session.reset();
+    REQUIRE(particles::digest(session.particle_lab()->state())==seeded);
+    REQUIRE(session.particle_lab()->collision_mode()==CollisionMode::spatial);
+    session.select(scene_config("particle-lab",10000,7));
+    const auto larger=particles::digest(session.particle_lab()->state());
+    REQUIRE_THROWS(session.set_particle_collisions(CollisionMode::naive));
+    REQUIRE(session.particle_lab()->collision_mode()==CollisionMode::spatial);
+    REQUIRE(particles::digest(session.particle_lab()->state())==larger);
 }

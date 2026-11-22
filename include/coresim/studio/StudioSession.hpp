@@ -18,6 +18,7 @@ class StudioSession {
     const particles::ParticleSimulation* particle_lab() const noexcept {
         return state_->particles.get();
     }
+    void set_particle_collisions(particles::CollisionMode mode);
     bool particle_parallel() const noexcept { return particle_parallel_; }
     void set_particle_parallel(bool parallel) noexcept;
     double particle_tick_ms() const noexcept { return particle_tick_ms_; }
@@ -36,9 +37,11 @@ class StudioSession {
     struct State {
         explicit State(SceneConfig config) : scene(config), physics(scene.gravity()) {
             physics.enable_rest(scene.editor() != nullptr);
-            if (config.kind == SceneKind::particle_lab)
+            if (config.kind == SceneKind::particle_lab) {
                 particles = std::make_unique<coresim::particles::ParticleSimulation>(
                     coresim::particles::Config{config.objects, config.seed, {0, 0, 0}});
+                particles->set_collision_mode(coresim::particles::CollisionMode::spatial);
+            }
         }
         DemoScene scene;
         PhysicsSystem physics;

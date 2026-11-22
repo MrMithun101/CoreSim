@@ -42,10 +42,11 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
         if (panel.draw(session,camera)) { camera=session.scene().camera(); }
         session.advance(0,nullptr,&jobs);
         const auto render_start=Profiler::Clock::now();
-        if(const auto* lab=session.particle_lab())renderer.draw_particles(1280,720,camera.projection(1280.F/720.F)*camera.view(),lab->state());
+        if(const auto* lab=session.particle_lab())renderer.draw_particles(1280,720,camera.projection(1280.F/720.F)*camera.view(),lab->state(),lab->collision_mode()!=particles::CollisionMode::off);
         else renderer.draw(1280,720,camera.projection(1280.F/720.F)*camera.view(),session.scene().world());
         panel.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-render_start).count());
         if((!session.scene().editor() && !session.particle_lab()) || panel.analyze()) ui.draw(profiler,true);
+        panel.draw_particle_debug(session,camera);
         ui.render();
         REQUIRE(ImGui::GetDrawData()->TotalVtxCount>0);
         REQUIRE(glGetError()==GL_NO_ERROR);
@@ -144,7 +145,7 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
     std::vector<unsigned char> particle_pixels(1280*720*4);
     glReadPixels(0,0,1280,720,GL_RGBA,GL_UNSIGNED_BYTE,particle_pixels.data());
     std::size_t colored=0;
-    for(int y=0;y<720;++y)for(int x=400;x<1280;++x){
+    for(int y=0;y<720;++y)for(int x=400;x<900;++x){
         const auto i=static_cast<std::size_t>((y*1280+x)*4);
         if(particle_pixels[i]>40 || particle_pixels[i+1]>40 || particle_pixels[i+2]>40)++colored;
     }
@@ -164,6 +165,35 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
     click(40,87);REQUIRE(session.paused());
     click(120,87);REQUIRE(session.ticks()==1);
     click(200,87);REQUIRE(session.ticks()==0);
+    // Rejected expensive mode changes preserve the live scene.
+    const auto before_rejection=particles::digest(session.particle_lab()->state());
+    click(1145,48);frame();click(1000,89);
+    REQUIRE(session.particle_lab()->collision_mode()==particles::CollisionMode::spatial);
+    REQUIRE(particles::digest(session.particle_lab()->state())==before_rejection);
+    click(30,209);
+    click(1145,48);frame();click(1000,89);
+    REQUIRE(session.particle_lab()->collision_mode()==particles::CollisionMode::naive);
+    click(120,87);
+    REQUIRE(session.particle_lab()->collision_stats().candidates==499500);
+    const auto before_switch=particles::digest(session.particle_lab()->state());
+    click(1145,48);frame();click(1000,106);
+    REQUIRE(session.particle_lab()->collision_mode()==particles::CollisionMode::spatial);
+    REQUIRE(particles::digest(session.particle_lab()->state())==before_switch);
+    click(200,87); // Inspect initial overlaps, before the solver separates them.
+    click(1020,455);frame(); // Inspect first contact.
+    const auto previous_camera=camera.position();
+    click(1000,273); // Frame particle.
+    REQUIRE(glm::distance(previous_camera,camera.position())>1);
+    ImGui::GetIO().AddMousePosEvent(1200,650);frame();
+    capture_lab(std::getenv("CORESIM_PARTICLE_COLLISION_IMAGE"));
+    std::vector<unsigned char> inspection_pixels(1280*720*4);
+    glReadPixels(0,0,1280,720,GL_RGBA,GL_UNSIGNED_BYTE,inspection_pixels.data());
+    std::size_t red=0;
+    for(int y=0;y<720;++y)for(int x=400;x<900;++x){
+        const auto i=static_cast<std::size_t>((y*1280+x)*4);
+        if(inspection_pixels[i]>200 && inspection_pixels[i+1]<150 && inspection_pixels[i+2]<150)++red;
+    }
+    REQUIRE(red>5); // Actual contact/normal overlay appears outside both panels.
     glDeleteRenderbuffers(1,&depth);
     glDeleteTextures(1,&texture);
     glDeleteFramebuffers(1,&framebuffer);

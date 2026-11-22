@@ -192,3 +192,79 @@ TEST_CASE("Benchmark verifies measured steps independently of warmup and reports
         if (r.peak_rss_after) { REQUIRE(*r.peak_rss_after>=*r.peak_rss_baseline); }
     }
 }
+
+TEST_CASE("Particle spatial hash matches the naive contact oracle across negative cell boundaries") {
+    for(const auto seed:{0U,7U,123U}){
+        auto p=initial_particles(1000,seed);
+        // Concentrate the cloud to exercise contacts rather than only empty neighborhoods.
+        for(auto& v:p){v.x*=.25F;v.y*=.25F;v.z*=.25F;}
+        const auto before=p;
+        const auto naive=detect_particle_contacts(p,CollisionMode::naive,17,true);
+        const auto spatial=detect_particle_contacts(p,CollisionMode::spatial,17,true);
+        REQUIRE(p==before);
+        REQUIRE(naive.stats.candidates==499500);
+        REQUIRE(spatial.stats.candidates<naive.stats.candidates);
+        REQUIRE(spatial.contacts==naive.contacts);
+        REQUIRE_FALSE(spatial.contacts.empty());
+        REQUIRE(std::adjacent_find(spatial.selected_candidates.begin(),spatial.selected_candidates.end())==spatial.selected_candidates.end());
+        for(const auto& c:spatial.contacts)if(c.a==17 || c.b==17)
+            REQUIRE(std::binary_search(spatial.selected_candidates.begin(),spatial.selected_candidates.end(),c.a==17?c.b:c.a));
+    }
+    const std::vector<Particle> boundary{{-.251F,0,0},{-.249F,0,0},{-.001F,.25F,0},{.001F,.25F,0},{.25F,.25F,0},{.25F,.25F,0}};
+    REQUIRE(detect_particle_contacts(boundary,CollisionMode::spatial).contacts==detect_particle_contacts(boundary,CollisionMode::naive).contacts);
+    REQUIRE_THROWS(detect_particle_contacts(initial_particles(2001,1),CollisionMode::naive));
+    auto invalid=boundary;invalid[0].x=std::numeric_limits<float>::infinity();
+    REQUIRE_THROWS(detect_particle_contacts(invalid,CollisionMode::spatial));
+}
+TEST_CASE("Particle sphere impulses conserve momentum and walls retain separating velocities") {
+    std::vector<Particle> p{{-.09F,0,0,1,0,0},{.09F,0,0,-1,0,0}};
+    const auto stats=collide_particles(p,CollisionMode::spatial);
+    REQUIRE(stats.contacts==1);
+    REQUIRE(std::abs(p[0].vx+.9F)<1e-6F);
+    REQUIRE(std::abs(p[1].vx-.9F)<1e-6F);
+    REQUIRE(std::abs(p[0].vx+p[1].vx)<1e-6F);
+    REQUIRE(std::abs(p[1].x-p[0].x-.2F)<1e-6F);
+    std::vector<Particle> separating{{-.09F,0,0,-1,0,0},{.09F,0,0,1,0,0}};
+    (void)collide_particles(separating,CollisionMode::naive);
+    REQUIRE(separating[0].vx==-1);REQUIRE(separating[1].vx==1);
+    std::vector<Particle> walls{{9,-9,9,1,1,-1}};
+    REQUIRE(collide_particles(walls,CollisionMode::spatial).wall_hits==3);
+    REQUIRE(walls[0].x==container_extent-collision_radius);
+    REQUIRE(walls[0].y==-container_extent+collision_radius);
+    REQUIRE(walls[0].vx==-.9F);REQUIRE(walls[0].vy==1);REQUIRE(walls[0].vz==-1);
+}
+TEST_CASE("Collision trajectories are identical across detection algorithms and integration backends") {
+    JobSystem jobs(3);
+    auto initial=initial_particles(1000,7);
+    for(auto& p:initial){p.x*=.25F;p.y*=.25F;p.z*=.25F;}
+    ParticleSimulation naive(initial,{0,0,0}),spatial(initial,{0,0,0});
+    naive.set_collision_mode(CollisionMode::naive);spatial.set_collision_mode(CollisionMode::spatial);
+    for(int tick=0;tick<40;++tick){
+        (void)naive.step_serial();(void)spatial.step_parallel(jobs);
+        REQUIRE(compare(naive.state(),spatial.state()).equal);
+        REQUIRE(naive.collision_stats().contacts==spatial.collision_stats().contacts);
+    }
+    spatial.reset();REQUIRE(compare(initial,spatial.state()).equal);REQUIRE(spatial.ticks()==0);
+    REQUIRE(spatial.collision_stats().contacts==0);
+    ParticleSimulation large({100000,7,{0,0,0}});
+    REQUIRE_THROWS(large.set_collision_mode(CollisionMode::naive));
+    REQUIRE(large.collision_mode()==CollisionMode::off);
+    large.set_collision_mode(CollisionMode::spatial);(void)large.step_parallel(jobs);
+    REQUIRE(large.ticks()==1);REQUIRE(large.collision_stats().occupied_cells>0);
+    REQUIRE(large.collision_stats().candidates<10000000);
+    for(const auto& p:large.state()){
+        REQUIRE(std::isfinite(p.x));REQUIRE(std::abs(p.x)<=container_extent-collision_radius);
+        REQUIRE(std::abs(p.y)<=container_extent-collision_radius);REQUIRE(std::abs(p.z)<=container_extent-collision_radius);
+    }
+}
+TEST_CASE("Rejected collision ticks leave committed particle state and tick count intact") {
+    const std::vector<Particle> initial{{9999,0,0,1000,0,0}};
+    ParticleSimulation simulation(initial,{0,0,0});
+    simulation.set_collision_mode(CollisionMode::spatial);
+    REQUIRE_THROWS(simulation.step_serial());
+    REQUIRE(simulation.ticks()==0);
+    REQUIRE(compare(simulation.state(),initial).equal);
+    REQUIRE(simulation.collision_stats().candidates==0);
+    REQUIRE_THROWS(simulation.set_collision_mode(static_cast<CollisionMode>(42)));
+    REQUIRE(simulation.collision_mode()==CollisionMode::spatial);
+}

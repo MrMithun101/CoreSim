@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <coresim/particles/ParticleCollisions.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -37,6 +38,9 @@ public:
     [[nodiscard]] std::size_t owned_capacity_bytes() const noexcept {
         return (initial_.capacity() + current_.capacity() + next_.capacity()) * sizeof(Particle);
     }
+    void set_collision_mode(CollisionMode mode);
+    CollisionMode collision_mode() const noexcept { return collision_mode_; }
+    const ParticleCollisionStats& collision_stats() const noexcept { return collision_stats_; }
     void reset();
     [[nodiscard]] StepStats step_serial();
     [[nodiscard]] StepStats step_parallel(JobSystem& jobs);
@@ -45,6 +49,8 @@ public:
     // Workers always join before return/throw; failure preserves current state/ticks.
 private:
     StepStats advance(JobSystem* jobs);
+    CollisionMode collision_mode_{};
+    ParticleCollisionStats collision_stats_{};
     Acceleration acceleration_;
     std::vector<Particle> initial_, current_, next_;
     std::uint64_t ticks_{};

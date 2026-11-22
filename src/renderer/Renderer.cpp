@@ -31,16 +31,15 @@ constexpr std::array<std::uint32_t, 36> cube_indices{
     0,1,2, 2,3,0, 4,5,6, 6,7,4, 8,9,10, 10,11,8,
     12,13,14, 14,15,12, 16,17,18, 18,19,16, 20,21,22, 22,23,20
 };
-Mesh make_sphere() {
-    constexpr std::uint32_t rings = 16, sectors = 24;
+Mesh make_sphere(std::uint32_t rings=16, std::uint32_t sectors=24) {
     std::vector<float> vertices;
     std::vector<std::uint32_t> indices;
     vertices.reserve((rings + 1) * (sectors + 1) * 6);
     indices.reserve(rings * sectors * 6);
     for (std::uint32_t ring = 0; ring <= rings; ++ring) {
-        const float latitude = std::numbers::pi_v<float> * static_cast<float>(ring) / rings;
+        const float latitude = std::numbers::pi_v<float> * static_cast<float>(ring) / static_cast<float>(rings);
         for (std::uint32_t sector = 0; sector <= sectors; ++sector) {
-            const float longitude = 2 * std::numbers::pi_v<float> * static_cast<float>(sector) / sectors;
+            const float longitude = 2 * std::numbers::pi_v<float> * static_cast<float>(sector) / static_cast<float>(sectors);
             const float x = std::sin(latitude) * std::cos(longitude);
             const float y = std::cos(latitude);
             const float z = std::sin(latitude) * std::sin(longitude);
@@ -84,7 +83,7 @@ Renderer::Renderer(const std::filesystem::path& shader_directory)
     : shaders_(shader_directory),shader_(shader_directory / "cube.vert", shader_directory / "cube.frag"),
       instanced_shader_(shader_directory / "instanced.vert", shader_directory / "cube.frag"),
       particle_shader_(shader_directory / "particle.vert", shader_directory / "particle.frag"),
-      cube_(cube_vertices, cube_indices), sphere_(make_sphere()) {
+      cube_(cube_vertices, cube_indices), sphere_(make_sphere()), particle_sphere_(make_sphere(4,6)) {
     auto locations=[](const Shader& s){return Lighting{s.uniform_location("u_vp"),s.uniform_location("u_light"),s.uniform_location("u_eye"),s.uniform_location("u_round"),s.uniform_location("u_depth")};};
     individual_light_=locations(shader_);instance_light_=locations(instanced_shader_);
     finish_location_=shader_.uniform_location("u_finish");
@@ -157,7 +156,7 @@ void Renderer::draw(int framebuffer_width, int framebuffer_height,
     glUseProgram(0);
 }
 void Renderer::draw_particles(int width, int height, const glm::mat4& vp,
-                              std::span<const particles::Particle> particles) {
+                              std::span<const particles::Particle> particles, bool collisions) {
     stats_={};
     auto& batch=batches_[0];batch.clear();
     if(width<=0 || height<=0)return;
@@ -165,12 +164,12 @@ void Renderer::draw_particles(int width, int height, const glm::mat4& vp,
     glClearColor(.035F,.055F,.085F,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
     batch.reserve(particles.size());
     for(const auto& p:particles){
-        const auto matrix=vp*glm::scale(glm::translate(glm::mat4(1),glm::vec3(p.x,p.y,p.z)),glm::vec3(.035F));
+        const auto matrix=vp*glm::scale(glm::translate(glm::mat4(1),glm::vec3(p.x,p.y,p.z)),glm::vec3(collisions?particles::collision_radius:.035F));
         std::array<float,16> data;std::copy_n(glm::value_ptr(matrix),16,data.begin());batch.push_back(data);
     }
     if(!batch.empty()){
         particle_shader_.bind();
-        cube_.draw_instanced(batch);
+        (collisions?particle_sphere_:cube_).draw_instanced(batch);
         stats_={batch.size(),1,batch.size()*sizeof(batch[0])};
     }
     glBindVertexArray(0);glUseProgram(0);

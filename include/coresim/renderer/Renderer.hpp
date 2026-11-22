@@ -22,7 +22,7 @@ public:
     void draw(int framebuffer_width, int framebuffer_height, const glm::mat4& view_projection,
               const World& world, RenderMode mode = RenderMode::instanced, glm::vec3 eye = {9,7,12});
     void draw_particles(int width, int height, const glm::mat4& view_projection,
-                        std::span<const particles::Particle> particles);
+                        std::span<const particles::Particle> particles, bool collisions=false);
     [[nodiscard]] const RenderStats& stats() const noexcept { return stats_; }
 private:
     struct Shadows;
@@ -37,6 +37,7 @@ private:
     RenderStats stats_;
     Mesh cube_;
     Mesh sphere_;
+    Mesh particle_sphere_;
     int transform_location_{}, finish_location_{}, instance_finish_{};
 };
 } // namespace coresim

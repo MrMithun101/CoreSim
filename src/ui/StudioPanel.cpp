@@ -65,7 +65,7 @@ bool StudioPanel::draw(StudioSession& session, Camera& camera) {
         }
         if (const auto* lab = session.particle_lab()) {
             ImGui::Separator();
-            ImGui::TextUnformatted("PARTICLE LAB | CPU integration");
+            ImGui::TextUnformatted("PARTICLE LAB | CPU simulation");
             constexpr std::array counts{1000U, 10000U, 100000U};
             constexpr std::array labels{"1K", "10K", "100K"};
             for (std::size_t i = 0; i < counts.size(); ++i) {
@@ -98,11 +98,9 @@ bool StudioPanel::draw(StudioSession& session, Camera& camera) {
             ImGui::Text("CPU render submission %.3f ms", submission_ms_);
             ImGui::Text("Particle buffers %.2f MiB",
                         static_cast<double>(lab->owned_capacity_bytes()) / (1024 * 1024));
-            ImGui::Text("Instanced cubes | %zu particles", lab->state().size());
+            ImGui::Text("Instanced particles | %zu objects", lab->state().size());
             ImGui::Text("Dropped simulation time %.3f s", session.dropped_seconds());
-            ImGui::TextWrapped("120 Hz, zero gravity, no collisions. Backend switches preserve "
-                               "state. Reset replays the same seed; presets reset and pause. "
-                               "Particles travel freely; reset to reframe.");
+            ImGui::TextWrapped("120 Hz, zero gravity. Integration uses the selected backend; collisions are serial. Reset replays the seed. Presets restart paused with spatial hashing.");
             ImGui::TextWrapped(
                 "Live timings include system noise. Render submission is CPU work, not GPU time. "
                 "Use the standalone benchmark for measured comparisons.");
@@ -110,10 +108,11 @@ bool StudioPanel::draw(StudioSession& session, Camera& camera) {
         ImGui::Separator();
         ImGui::TextWrapped("WASD move | Q/E down/up | Right-drag look | R reset | Esc close");
         if (!error_.empty()) {
-            ImGui::TextWrapped("Scene change failed: %s", error_.c_str());
+            ImGui::TextWrapped("Control change failed: %s", error_.c_str());
         }
     }
     ImGui::End();
+    if(session.particle_lab())collision_controls(session,camera);
     return camera_reset;
 }
 } // namespace coresim
