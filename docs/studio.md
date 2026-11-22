@@ -38,16 +38,24 @@ Schema 1 JSON stores authored transforms (quaternions in w,x,y,z order), primiti
 
 See the [implementation report](studio-redesign-report.md) for validation and technical limits.
 
-## Particle Lab V1
+## Particle Lab V2
 
-![100K particles in the native Particle Lab](images/particle-lab.png)
+![Particle Lab collisions at 100K particles](images/particle-collisions.png)
 
-This UI-test capture demonstrates the controls and rendering, not benchmark performance.
+The screenshot is a native UI-test capture, not benchmark performance evidence.
 
-Launch `./build-studio/coresim --scene particle-lab` or select **particle-lab** from the editor's scene menu (**Particle Lab** in the other scene selector). It starts paused with 10,000 particles. Choose **1K / 10K / 100K**, then **Resume**, **Pause**, **Single step**, or **Reset**. Fly with WASD/QE and right-drag to look. For a different reproducible seed, launch with `--seed 7`; `--objects` also accepts 1–100,000.
+Launch `./build-particle-lab/coresim --scene particle-lab` after rebuilding, or select **particle-lab** from the editor's scene menu (**Particle Lab** in the other selector). It starts paused with 10,000 particles and **Spatial hash** collisions. Choose **1K / 10K / 100K**, then **Resume**, **Pause**, **Single step**, or **Reset**. Fly with WASD/QE and right-drag. `--seed 7` chooses a reproducible seed; `--objects` accepts 1–100,000.
 
-**Serial CPU / Worker-pool CPU** switches the existing contiguous AoS particle kernel without resetting or copying simulation state. The pool uses the application's hardware-concurrency worker count; all tasks join before controls or rendering access particle data. Reset restores the exact initial particle state, resets ticks/timing, pauses, and reframes the camera. Presets preserve the seed/backend and restart paused. This workload uses zero acceleration and free flight at 120 Hz: it has no collisions, wrapping, or automatic respawning. Particles eventually leave the initial view; Reset returns them.
+The **Collision inspector** offers **Free flight**, **Naive all-pairs**, and **Spatial hash**. Naïve mode is limited to 2,000 particles: choose 1K first. Rejected mode changes leave the current mode and state intact. Algorithm/backend changes preserve state. Reset replays the seed and preserves the selected algorithm/backend; presets preserve the seed/integration backend but restart paused with Spatial hash. For comparable experiments, reset before each run.
 
-The renderer reads particle storage directly into a reusable instance-matrix buffer and submits one cube draw, without building ECS entities. The dashboard reports FPS, frame history, last completed integration tick (including worker dispatch/join), active pool size, CPU render submission, particle-buffer capacity, and dropped simulation time. Particle-buffer memory excludes renderer matrices, driver allocations, and the worker pool. Render submission includes CPU matrix preparation, upload, and draw submission; it is **not GPU execution time**. Paused tick metrics retain the last sample; changing the backend clears them until the next tick. Vsync and rendering can dominate FPS even when integration gets faster.
+Collision mode uses equal-mass, frictionless spheres of radius 0.1 m, restitution 0.9, and a container with half-size 8.5 m. Integration is fixed at 120 Hz with zero acceleration. Spatial hashing inserts each center into a 0.25 m cell and visits its 27-cell neighborhood. Every unordered candidate pair is checked once. Both algorithms sort detected contacts by particle ID before the same serial impulse/overlap-correction pass, then clamp and reflect at container walls. This is a discrete, single-pass solver: dense overlaps may need multiple ticks, and high-speed tunneling is possible. There is no CCD, stacking solver, rotation, friction, or GPU collision execution.
 
-Use the standalone particle benchmark for repeated trials and speedup reports. Particle Lab V1 does not add CUDA execution, particle collisions, algorithm visualization, or one-click benchmark export; those are subsequent stages.
+**Serial CPU / Worker-pool CPU** controls integration only; detection and response are serial. Free flight retains the original checked integration kernel, disables walls/collisions, and renders small cubes. Collision mode renders low-poly spheres at the physical radius without allocating ECS entities.
+
+Pause to inspect the **current snapshot**. Choose a **Particle ID**, or **Inspect first contact**, and use **Frame particle** to zoom in. Yellow marks the selected center; blue links show candidate neighbors; red links and orange normal segments show its actual overlapping contacts. Occupied-cell boxes are available in Spatial hash mode within 1 m per axis of the selected center, capped at 256 cells; candidate links are capped at 256. These x-ray overlays are not depth-tested. The container outline remains visible during playback. Inspection is cached and runs outside tick timings. Current overlaps can differ from last-tick contacts because the solver has already moved particles apart.
+
+![Selected particle, occupied cells and actual contact normal](images/particle-contact-inspection.png)
+
+Metrics show last-tick candidate/contact counts, occupied cells, wall-axis hits, hash-build time, detection time (including contact sorting), and response time. Total tick time includes integration, validation, allocations and worker dispatch/join. CPU render submission includes matrix preparation, upload and draw submission, **not GPU execution**. Particle-buffer capacity excludes hash/contact scratch, render matrices, driver allocations and the worker pool. FPS includes rendering/presentation and is not a collision benchmark. Reset/mode changes clear relevant metrics; paused metrics retain the last completed tick. Detection rejects pathological workloads exceeding 20 million candidates or 1 million contacts, preserving the simulation's committed state.
+
+Use the standalone particle benchmark for repeated **free-flight** trials and reports. One-click collision benchmark export and GPU collision execution remain future stages; existing free-flight CPU/GPU results do not measure this solver.

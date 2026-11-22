@@ -14,7 +14,7 @@ Click **Launch sphere** to try the flagship experiment. To build your own, choos
 
 ## Live Particle Lab
 
-Run `./build-studio/coresim --scene particle-lab`. Choose 1K, 10K, or 100K particles, switch serial/worker-pool CPU integration during playback, and inspect frame history, last-tick time, CPU render submission, and particle-buffer memory. Reset replays the same seed. This first version is zero-gravity free flight without collisions, rendered in one instanced cube draw; it uses the same CPU particle kernel as the headless benchmark. See the [controls and measurement limits](docs/studio.md#particle-lab-v1).
+Run `./build-studio/coresim --scene particle-lab`. Choose 1K, 10K, or 100K particles, switch serial/worker-pool CPU integration during playback, and inspect frame history, last-tick time, CPU render submission, and particle-buffer memory. Reset replays the same seed. Particle Lab V2 adds equal-mass sphere collisions and container walls, naïve/spatial-hash switching, and paused inspection of occupied cells, candidate neighbors, and contact normals. Collision scenes render low-poly spheres in one instanced draw. Free flight retains the original CPU integration workload. See the [controls and measurement limits](docs/studio.md#particle-lab-v2).
 
 ## Same-host CPU/CUDA profiling
 
