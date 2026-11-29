@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <coresim/studio/StudioSession.hpp>
 #include <coresim/ui/StudioPanel.hpp>
@@ -25,8 +26,8 @@ bool StudioPanel::build_break_controls(StudioSession& session, Camera& camera) {
     ImGui::Separator();
     if (phase == Phase::build) {
         ImGui::Text("BUILD  %zu / 20 blocks", game.blocks().size());
-        ImGui::TextWrapped("Click a foundation cell to stack a block. Right-click removes its top "
-                           "block. Each number is the column height.");
+        ImGui::TextUnformatted("Point at arena: preview a block.\nLeft-click: place | Right-click: "
+                               "remove\nCtrl/Cmd+Z: undo. RMB drag: look.");
         ImGui::TextDisabled("Top view: -Z at top; launcher at left");
         for (int z = -2; z <= 2; ++z) {
             for (int x = -2; x <= 2; ++x) {
@@ -46,6 +47,11 @@ bool StudioPanel::build_break_controls(StudioSession& session, Camera& camera) {
         ImGui::SameLine();
         if (ImGui::Button("Clear"))
             action([&] { game.clear(); });
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!game.can_undo());
+        if (ImGui::Button("Undo"))
+            action([&] { game.undo(); });
+        ImGui::EndDisabled();
         ImGui::TextWrapped("Use all 20 identical blocks. Maximum 8 per column. The structure must "
                            "stand under gravity.");
         ImGui::BeginDisabled(game.blocks().size() != 20);
@@ -121,6 +127,7 @@ bool StudioPanel::build_break_controls(StudioSession& session, Camera& camera) {
     }
     ImGui::TextWrapped("WASD move | Q/E vertical\nRight-drag look | Esc close");
     ImGui::End();
+    build_break_placement(session, camera);
     if (phase == Phase::aim) {
         const auto vp = camera.projection(display.x / display.y) * camera.view();
         const float yaw = glm::radians(shot_yaw_), e = glm::radians(shot_elevation_);
@@ -140,5 +147,123 @@ bool StudioPanel::build_break_controls(StudioSession& session, Camera& camera) {
         }
     }
     return false;
+}
+void StudioPanel::build_break_placement(StudioSession& session, Camera& camera) {
+    auto& game = *session.scene().game();
+    auto& io = ImGui::GetIO();
+    const bool popup =
+        ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (game.phase() != BuildBreak::Phase::build || popup) {
+        remove_pressed_ = false;
+        remove_column_.reset();
+        return;
+    }
+    if ((io.KeyCtrl || io.KeySuper) && !io.WantTextInput &&
+        ImGui::IsKeyPressed(ImGuiKey_Z, false)) {
+        game.undo();
+        error_.clear();
+    }
+    if (io.DisplaySize.x <= 0 || io.DisplaySize.y <= 0)
+        return;
+    const glm::vec2 mouse{io.MousePos.x, io.MousePos.y};
+    const bool arena = !io.WantCaptureMouse &&
+                       !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow) && mouse.x >= 0 &&
+                       mouse.y >= 0 && mouse.x < io.DisplaySize.x && mouse.y < io.DisplaySize.y;
+    std::optional<BuildBreak::Placement> target;
+    if (arena) {
+        const auto ray = camera_ray(
+            camera, {2 * mouse.x / io.DisplaySize.x - 1, 1 - 2 * mouse.y / io.DisplaySize.y},
+            io.DisplaySize.x / io.DisplaySize.y);
+        target = game.placement(ray.origin, ray.direction);
+    }
+    if (ImGui::IsMouseClicked(1) && arena) {
+        remove_pressed_ = true;
+        remove_dragged_ = false;
+        remove_start_ = mouse;
+        remove_column_ = target ? std::optional<glm::ivec2>({target->x, target->z}) : std::nullopt;
+    }
+    if (remove_pressed_) {
+        if (glm::distance(mouse, remove_start_) > 4 || ImGui::IsMouseDragging(1, 4))
+            remove_dragged_ = true;
+        placement_capture_ = ImGui::IsMouseDown(1) && !remove_dragged_;
+        if (ImGui::IsMouseReleased(1)) {
+            if (!remove_dragged_ && arena && remove_column_) {
+                game.remove(remove_column_->x, remove_column_->y);
+                error_.clear();
+            }
+            remove_pressed_ = false;
+            remove_column_.reset();
+        } else if (!ImGui::IsMouseDown(1)) {
+            remove_pressed_ = false;
+            remove_column_.reset();
+        }
+    }
+    if (!arena || ImGui::IsMouseDown(1) || !target)
+        return;
+    if (ImGui::IsMouseClicked(0) && !io.KeyAlt && !io.KeyCtrl && !io.KeySuper) {
+        if (target->valid()) {
+            game.add(target->x, target->z);
+            error_.clear();
+        } else
+            error_ = target->rejection;
+        // Reflect the new height/budget immediately after a placement.
+        const auto ray = camera_ray(
+            camera, {2 * mouse.x / io.DisplaySize.x - 1, 1 - 2 * mouse.y / io.DisplaySize.y},
+            io.DisplaySize.x / io.DisplaySize.y);
+        target = game.placement(ray.origin, ray.direction);
+        if (!target)
+            return;
+    }
+    const auto vp = camera.projection(io.DisplaySize.x / io.DisplaySize.y) * camera.view();
+    const auto project = [&](glm::vec3 point) -> std::optional<ImVec2> {
+        const auto clip = vp * glm::vec4(point, 1);
+        if (clip.w <= .1F || clip.z < -clip.w)
+            return {};
+        return ImVec2((1 + clip.x / clip.w) * io.DisplaySize.x * .5F,
+                      (1 - clip.y / clip.w) * io.DisplaySize.y * .5F);
+    };
+    auto* draw = ImGui::GetBackgroundDrawList();
+    const ImU32 edge = target->valid() ? IM_COL32(80, 240, 180, 255) : IM_COL32(255, 100, 90, 255);
+    const ImU32 fill = target->valid() ? IM_COL32(80, 240, 180, 55) : IM_COL32(255, 100, 90, 55);
+    // A projected translucent ghost is an overlay, not a physics body. Draw only
+    // faces toward the camera; a near-plane crossing hides that face safely.
+    for (int axis = 0; axis < 3; ++axis)
+        for (int sign : {-1, 1}) {
+            if ((camera.position()[axis] - target->center[axis]) * static_cast<float>(sign) <= .5F)
+                continue;
+            const int a = (axis + 1) % 3, b = (axis + 2) % 3;
+            std::array<ImVec2, 4> points;
+            bool visible = true;
+            constexpr int corners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
+            for (int i = 0; i < 4; ++i) {
+                auto p = target->center;
+                p[axis] += .5F * static_cast<float>(sign);
+                p[a] += .5F * static_cast<float>(corners[i][0]);
+                p[b] += .5F * static_cast<float>(corners[i][1]);
+                auto screen = project(p);
+                if (!screen) {
+                    visible = false;
+                    break;
+                }
+                points[static_cast<std::size_t>(i)] = *screen;
+            }
+            if (visible) {
+                // ImGui anti-aliased convex filling expects clockwise screen-space winding.
+                const auto cross = (points[1].x - points[0].x) * (points[2].y - points[1].y) -
+                                   (points[1].y - points[0].y) * (points[2].x - points[1].x);
+                if (cross < 0)
+                    std::reverse(points.begin(), points.end());
+                draw->AddConvexPolyFilled(points.data(), 4, fill);
+                draw->AddPolyline(points.data(), 4, edge, ImDrawFlags_Closed, 2);
+            }
+        }
+    ImGui::BeginTooltip();
+    ImGui::TextColored(target->valid() ? ImVec4(.3F, 1, .7F, 1) : ImVec4(1, .4F, .35F, 1), "%s",
+                       target->valid() ? "Click to place" : target->rejection);
+    ImGui::Text("Column (%d, %d) | height %d / 8", target->x, target->z,
+                game.height(target->x, target->z));
+    if (game.height(target->x, target->z) > 0)
+        ImGui::TextUnformatted("Right-click: remove top block");
+    ImGui::EndTooltip();
 }
 } // namespace coresim

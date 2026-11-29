@@ -6,6 +6,8 @@
 #include <imgui.h>
 namespace coresim {
 bool StudioPanel::draw(StudioSession& session, Camera& camera) {
+    placement_capture_=false;
+    if(!session.scene().game()){remove_pressed_=false;remove_column_.reset();}
     frame_ms_[frame_index_] = ImGui::GetIO().DeltaTime * 1000.F;
     frame_index_ = (frame_index_ + 1) % frame_ms_.size();
     frame_count_ = std::min(frame_count_ + 1, frame_ms_.size());

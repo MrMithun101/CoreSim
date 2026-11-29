@@ -203,6 +203,37 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
         ImGui::GetIO().AddMouseButtonEvent(1,down);frame();
     }
     REQUIRE(game.blocks().empty());
+    const auto aim_mouse=[&](glm::vec3 p) {auto pixel=project(p);ImGui::GetIO().AddMousePosEvent(pixel.x,pixel.y);frame();frame();return pixel;};
+    auto placement_pixel=aim_mouse({0,0,0});
+    capture_lab(std::getenv("CORESIM_PLACEMENT_IMAGE"));
+    click(placement_pixel.x,placement_pixel.y); REQUIRE(game.height(0,0)==1);
+    placement_pixel=aim_mouse({0,1.001F,0});
+    click(placement_pixel.x,placement_pixel.y); REQUIRE(game.height(0,0)==2);
+    placement_pixel=aim_mouse({0,2.003F,0});
+    for(const bool down:{true,false}) {
+        ImGui::GetIO().AddMouseButtonEvent(1,down);frame();
+        if(down) REQUIRE(panel.placement_captures_mouse());
+    }
+    REQUIRE(game.height(0,0)==1);
+    // Right drag belongs to the camera and must never remove a block.
+    placement_pixel=aim_mouse({0,1.001F,0});
+    ImGui::GetIO().AddMouseButtonEvent(1,true);frame();
+    ImGui::GetIO().AddMousePosEvent(placement_pixel.x+12,placement_pixel.y);frame();
+    REQUIRE_FALSE(panel.placement_captures_mouse());
+    ImGui::GetIO().AddMouseButtonEvent(1,false);frame();
+    REQUIRE(game.height(0,0)==1);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl,true);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Z,true);frame();
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Z,false);
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl,false);frame();
+    REQUIRE(game.height(0,0)==2);
+    // Undo button is the same model history as direct placement.
+    click(195,374);REQUIRE(game.height(0,0)==1);
+    click(195,374);REQUIRE(game.blocks().empty());
+    // Invalid ground targets cannot consume the budget.
+    placement_pixel=aim_mouse({3.06F,0,0});
+    click(placement_pixel.x,placement_pixel.y);REQUIRE(game.blocks().empty());
+    capture_lab(std::getenv("CORESIM_PLACEMENT_INVALID_IMAGE"));
     click(70,374); REQUIRE(game.blocks().size()==20);frame();
     capture_lab(std::getenv("CORESIM_BUILD_BREAK_IMAGE"));
     click(160,450); REQUIRE(game.phase()==BuildBreak::Phase::settle);

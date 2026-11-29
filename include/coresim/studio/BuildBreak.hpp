@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <coresim/scene/World.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 namespace coresim {
@@ -20,6 +21,16 @@ class BuildBreak {
     float remaining() const { return remaining_; }
     const std::string& message() const { return message_; }
     const std::vector<Entity>& blocks() const { return blocks_; }
+    struct Placement {
+        int x{}, z{};
+        glm::vec3 center{};
+        const char* rejection{};
+        bool valid() const { return rejection == nullptr; }
+    };
+    // Pick the nearest authored block or the ground, then snap to its column.
+    std::optional<Placement> placement(glm::vec3 origin, glm::vec3 direction) const;
+    bool can_undo() const { return phase_ == Phase::build && !undo_.empty(); }
+    void undo();
     int height(int x, int z) const;
     void add(int x, int z);
     void remove(int x, int z);
@@ -35,9 +46,11 @@ class BuildBreak {
   private:
     void require(Phase phase) const;
     void rebuild();
+    void remember();
     World& world_;
     Phase phase_{Phase::build};
     std::vector<glm::ivec2> layout_;
+    std::vector<std::vector<glm::ivec2>> undo_;
     std::vector<Entity> blocks_;
     std::vector<Entity> projectiles_;
     int round_{}, shots_{};

@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <optional>
 #include <coresim/particles/ParticleCollisions.hpp>
 #include <coresim/ui/EditorPanel.hpp>
 #include <string>
@@ -16,8 +17,13 @@ class StudioPanel {
     }
     float sensitivity() const { return editor_.sensitivity; }
     bool analyze() const { return editor_.analyze; }
+    bool placement_captures_mouse() const { return placement_capture_; }
 
   private:
+    void build_break_placement(StudioSession& session, Camera& camera);
+    bool placement_capture_{}, remove_pressed_{}, remove_dragged_{};
+    glm::vec2 remove_start_{};
+    std::optional<glm::ivec2> remove_column_;
     bool build_break_controls(StudioSession& session, Camera& camera);
     float shot_yaw_{}, shot_elevation_{8}, shot_speed_{18};
     void collision_controls(StudioSession& session, Camera& camera);

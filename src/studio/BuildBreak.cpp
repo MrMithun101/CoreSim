@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <coresim/studio/BuildBreak.hpp>
+#include <limits>
 #include <stdexcept>
 namespace coresim {
 namespace {
@@ -37,6 +38,87 @@ void BuildBreak::require(Phase p) const {
 int BuildBreak::height(int x, int z) const {
     return static_cast<int>(std::count(layout_.begin(), layout_.end(), glm::ivec2(x, z)));
 }
+std::optional<BuildBreak::Placement> BuildBreak::placement(glm::vec3 origin,
+                                                           glm::vec3 direction) const {
+    if (phase_ != Phase::build)
+        return {};
+    for (int i = 0; i < 3; ++i)
+        if (!std::isfinite(origin[i]) || !std::isfinite(direction[i]))
+            return {};
+    const float length = glm::length(direction);
+    if (!std::isfinite(length) || length < 1e-6F)
+        return {};
+    direction /= length;
+    float nearest = std::numeric_limits<float>::infinity();
+    std::optional<glm::ivec2> column;
+    // Authored blocks are axis-aligned during build. Use their actual extents so
+    // side faces select the visible column instead of the floor behind it.
+    for (std::size_t index = 0; index < blocks_.size(); ++index) {
+        const auto center = world_.transform(blocks_[index])->position;
+        float enter = 0, leave = std::numeric_limits<float>::infinity();
+        for (int axis = 0; axis < 3; ++axis) {
+            const float low = center[axis] - .5F, high = center[axis] + .5F;
+            if (std::abs(direction[axis]) < 1e-6F) {
+                if (origin[axis] < low || origin[axis] > high) {
+                    leave = -1;
+                    break;
+                }
+            } else {
+                float a = (low - origin[axis]) / direction[axis],
+                      b = (high - origin[axis]) / direction[axis];
+                if (a > b)
+                    std::swap(a, b);
+                enter = std::max(enter, a);
+                leave = std::min(leave, b);
+            }
+        }
+        if (enter <= leave && leave >= 0 && enter < nearest) {
+            nearest = enter;
+            column = layout_[index];
+        }
+    }
+    if (direction.y < -1e-6F && origin.y >= 0) {
+        const float t = -origin.y / direction.y;
+        if (t < nearest) {
+            const auto p = origin + direction * t;
+            // Bound conversion before rounding: rays far beyond the arena are not targets.
+            if (std::abs(p.x) > 4 || std::abs(p.z) > 4)
+                return {};
+            column = glm::ivec2(static_cast<int>(std::round(p.x / 1.02F)),
+                                static_cast<int>(std::round(p.z / 1.02F)));
+        }
+    }
+    if (!column)
+        return {};
+    const int x = column->x, z = column->y, h = height(x, z);
+    const char* why = nullptr;
+    if (!cell(x, z))
+        why = "Outside foundation";
+    else if (layout_.size() >= block_budget)
+        why = "20-block budget reached";
+    else if (h >= 8)
+        why = "Maximum 8 blocks per column";
+    return Placement{x,
+                     z,
+                     {static_cast<float>(x) * 1.02F, .501F + 1.002F * static_cast<float>(h),
+                      static_cast<float>(z) * 1.02F},
+                     why};
+}
+void BuildBreak::remember() {
+    // Bound memory even when a player repeatedly clears/rebuilds a structure.
+    if (undo_.size() == 128)
+        undo_.erase(undo_.begin());
+    undo_.push_back(layout_);
+}
+void BuildBreak::undo() {
+    require(Phase::build);
+    if (undo_.empty())
+        return;
+    layout_ = std::move(undo_.back());
+    undo_.pop_back();
+    rebuild();
+    message_.clear();
+}
 void BuildBreak::rebuild() {
     for (auto id : blocks_)
         world_.destroy(id);
@@ -58,6 +140,7 @@ void BuildBreak::add(int x, int z) {
     require(Phase::build);
     if (!cell(x, z) || layout_.size() >= block_budget || height(x, z) >= 8)
         throw std::invalid_argument("Use a foundation cell, at most 20 blocks and 8 per column");
+    remember();
     layout_.push_back({x, z});
     rebuild();
     message_.clear();
@@ -66,18 +149,24 @@ void BuildBreak::remove(int x, int z) {
     require(Phase::build);
     auto it = std::find(layout_.rbegin(), layout_.rend(), glm::ivec2(x, z));
     if (it != layout_.rend()) {
+        remember();
         layout_.erase(std::next(it).base());
         rebuild();
     }
 }
 void BuildBreak::clear() {
     require(Phase::build);
+    if (layout_.empty())
+        return;
+    remember();
     layout_.clear();
     rebuild();
     message_.clear();
 }
 void BuildBreak::starter() {
-    clear();
+    require(Phase::build);
+    remember();
+    layout_.clear();
     for (int y = 0; y < 5; ++y)
         for (int x = 0; x < 2; ++x)
             for (int z = 0; z < 2; ++z)
@@ -156,6 +245,7 @@ void BuildBreak::swap_roles() {
     require(Phase::result);
     if (round_ != 0)
         throw std::logic_error("Match complete; start a new match");
+    undo_.clear();
     round_ = 1;
     phase_ = Phase::build;
     shots_ = 0;
@@ -165,6 +255,7 @@ void BuildBreak::swap_roles() {
     message_.clear();
 }
 void BuildBreak::restart() {
+    undo_.clear();
     round_ = shots_ = 0;
     scores_ = {};
     phase_ = Phase::build;

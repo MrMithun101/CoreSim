@@ -44,7 +44,7 @@ int Application::run(std::uint64_t frame_limit) {
     return 0;
 }
 void Application::update(const FrameStats& stats) {
-    const auto input = window_.input(profiler_panel_.captures_keyboard(), profiler_panel_.captures_mouse());
+    const auto input = window_.input(profiler_panel_.captures_keyboard(), profiler_panel_.captures_mouse() || studio_panel_.placement_captures_mouse());
     // Interactive motion must not leap after a debugger stop or a long OS stall.
     const auto dt = static_cast<float>(std::min(stats.delta_seconds, 0.1));
     const float sensitivity=session_.scene().editor()?studio_panel_.sensitivity():1.F;
