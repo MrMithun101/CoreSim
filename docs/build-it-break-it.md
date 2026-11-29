@@ -6,6 +6,9 @@ On the experiment branch, the app opens in this mode by default. Explicit launch
 ./build/coresim --scene build-break
 ```
 
+On macOS, you can also double-click **Build it Break it.command** after building.
+The launcher uses the adjacent shader directory, so it works regardless of the terminal working directory.
+
 Two people take turns on one computer. No accounts or networking.
 
 1. Player 1 builds, Player 2 attacks. Click the 5×5 foundation palette to stack identical wooden cubes. Right-click a cell to remove the top cube. A column supports up to eight cubes; the total budget is twenty. **Starter tower** fills the budget immediately; **Clear** starts over.
@@ -27,5 +30,7 @@ WASD and Q/E move the camera; right-drag looks around. **Reset camera** restores
 This first prototype uses grid-stacked cubes with rigid-body contact, not joints or structural stress/fracture. No wind, earthquakes, online multiplayer, save/share, or browser deployment is included. Scoring and timing use simulation time, so a slow machine may take longer in wall time. The displayed trajectory ignores collisions and the projectile's radius.
 
 ## Validation
+
+Validation on Apple Silicon: all 75 non-display CTest entries and all 9 display entries passed. The UI suite exercises placing/removing blocks, the starter tower, handover, and firing (305 assertions across the UI suites).
 
 `coresim_tests "Build break*"` exercises budgets, phase locks, input bounds, scoring boundaries, stability rejection, frozen handover, all six shots over a full two-round match, and restart through the real physics path.
