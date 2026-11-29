@@ -18,6 +18,8 @@ class StudioPanel {
     bool analyze() const { return editor_.analyze; }
 
   private:
+    bool build_break_controls(StudioSession& session, Camera& camera);
+    float shot_yaw_{}, shot_elevation_{8}, shot_speed_{18};
     void collision_controls(StudioSession& session, Camera& camera);
     int inspected_{};
     bool show_grid_{true}, show_neighbors_{true}, show_contacts_{true};

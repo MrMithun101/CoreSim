@@ -199,7 +199,7 @@ bool EditorPanel::draw(StudioSession& session, Camera& camera) {
                                   ? "Structural Lab"
                                   : "Sandbox",
                               ImGuiComboFlags_WidthFitPreview)) {
-            for (auto name : {"structural-lab", "sandbox", "collision-demo", "stress-tower",
+            for (auto name : {"build-break", "structural-lab", "sandbox", "collision-demo", "stress-tower",
                               "sphere-rain", "particle-storm", "particle-lab"}) {
                 if (ImGui::Selectable(name)) {
                     try {

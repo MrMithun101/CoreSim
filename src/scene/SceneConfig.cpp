@@ -4,6 +4,7 @@
 namespace coresim {
 std::string_view scene_name(SceneKind kind) {
     switch (kind) {
+    case SceneKind::build_break: return "build-break";
     case SceneKind::particle_lab: return "particle-lab";
     case SceneKind::structural_lab: return "structural-lab";
     case SceneKind::sandbox: return "sandbox";
@@ -17,13 +18,14 @@ std::string_view scene_name(SceneKind kind) {
 void validate_scene_config(const SceneConfig& c) {
     (void)scene_name(c.kind);
     const std::size_t limit = c.kind == SceneKind::stress_tower ? 1000 : c.kind == SceneKind::sphere_rain ? 25000 : 100000;
-    if ((c.kind==SceneKind::structural_lab && c.objects!=27) || (c.kind==SceneKind::sandbox && c.objects!=3) || c.objects == 0 || c.objects > limit || (c.kind == SceneKind::collision_demo && c.objects != 100)) {
-        throw std::invalid_argument("Object count: Structural Lab starts with 27 objects, Sandbox with 3; collision-demo requires 100; tower supports 1..1000, rain 1..25000, particles 1..100000");
+    if ((c.kind==SceneKind::build_break && c.objects!=20) || (c.kind==SceneKind::structural_lab && c.objects!=27) || (c.kind==SceneKind::sandbox && c.objects!=3) || c.objects == 0 || c.objects > limit || (c.kind == SceneKind::collision_demo && c.objects != 100)) {
+        throw std::invalid_argument("Object count: Build/Break requires 20; Structural Lab starts with 27 objects, Sandbox with 3; collision-demo requires 100; tower supports 1..1000, rain 1..25000, particles 1..100000");
     }
 }
 SceneConfig scene_config(std::string_view name, std::size_t objects, std::uint32_t seed) {
     SceneConfig c;
-    if (name == "particle-lab") { c.kind=SceneKind::particle_lab; c.objects=10000; }
+    if (name == "build-break") { c.kind=SceneKind::build_break; c.objects=20; }
+    else if (name == "particle-lab") { c.kind=SceneKind::particle_lab; c.objects=10000; }
     else if (name == "structural-lab") { c.kind=SceneKind::structural_lab; c.objects=27; }
     else if (name == "sandbox") { c.kind=SceneKind::sandbox; c.objects=3; }
     else if (name == "collision-demo") { c.kind=SceneKind::collision_demo; c.objects=100; }

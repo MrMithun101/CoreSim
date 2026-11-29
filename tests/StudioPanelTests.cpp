@@ -45,7 +45,7 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
         if(const auto* lab=session.particle_lab())renderer.draw_particles(1280,720,camera.projection(1280.F/720.F)*camera.view(),lab->state(),lab->collision_mode()!=particles::CollisionMode::off);
         else renderer.draw(1280,720,camera.projection(1280.F/720.F)*camera.view(),session.scene().world());
         panel.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-render_start).count());
-        if((!session.scene().editor() && !session.particle_lab()) || panel.analyze()) ui.draw(profiler,true);
+        if((!session.scene().editor() && !session.scene().game() && !session.particle_lab()) || panel.analyze()) ui.draw(profiler,true);
         panel.draw_particle_debug(session,camera);
         ui.render();
         REQUIRE(ImGui::GetDrawData()->TotalVtxCount>0);
@@ -194,6 +194,26 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
         if(inspection_pixels[i]>200 && inspection_pixels[i+1]<150 && inspection_pixels[i+2]<150)++red;
     }
     REQUIRE(red>5); // Actual contact/normal overlay appears outside both panels.
+    session.select(scene_config("build-break")); camera=session.scene().camera();
+    frame(); frame();
+    auto& game=*session.scene().game();
+    click(42,174); REQUIRE(game.blocks().size()==1);
+    for(const bool down:{true,false}) {
+        ImGui::GetIO().AddMousePosEvent(42,174);
+        ImGui::GetIO().AddMouseButtonEvent(1,down);frame();
+    }
+    REQUIRE(game.blocks().empty());
+    click(70,374); REQUIRE(game.blocks().size()==20);frame();
+    capture_lab(std::getenv("CORESIM_BUILD_BREAK_IMAGE"));
+    click(160,450); REQUIRE(game.phase()==BuildBreak::Phase::settle);
+    for(int i=0;i<400;++i)session.advance(FixedStepper::step_seconds);
+    REQUIRE(game.phase()==BuildBreak::Phase::aim);
+    frame();frame();
+    capture_lab(std::getenv("CORESIM_BUILD_BREAK_AIM_IMAGE"));
+    click(160,230); REQUIRE(game.phase()==BuildBreak::Phase::flight);
+    for(int i=0;i<730;++i)session.advance(FixedStepper::step_seconds);
+    REQUIRE(game.shots()==1);
+    frame();
     glDeleteRenderbuffers(1,&depth);
     glDeleteTextures(1,&texture);
     glDeleteFramebuffers(1,&framebuffer);

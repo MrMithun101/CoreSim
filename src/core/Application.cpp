@@ -50,7 +50,7 @@ void Application::update(const FrameStats& stats) {
     const float sensitivity=session_.scene().editor()?studio_panel_.sensitivity():1.F;
     camera_.look(input.look_x*.0025F*sensitivity,input.look_y*.0025F*sensitivity);
     camera_.move({input.right, input.up, input.forward}, dt);
-    if (input.reset_physics) {
+    if (input.reset_physics && !session_.scene().game()) {
         session_.reset();
         camera_=session_.scene().camera();
     }
@@ -79,7 +79,7 @@ void Application::render() {
             else renderer_.draw(width, height, camera_.projection(aspect) * camera_.view(), session_.scene().world(),RenderMode::instanced,camera_.position());
             if(studio_panel_.analyze() || session_.particle_lab())studio_panel_.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-start).count());
         }
-        if(!session_.scene().editor() && !session_.particle_lab())profiler_panel_.draw(profiler_,true);
+        if(!session_.scene().editor() && !session_.scene().game() && !session_.particle_lab())profiler_panel_.draw(profiler_,true);
         studio_panel_.draw_particle_debug(session_,camera_);
         profiler_panel_.render();
     }

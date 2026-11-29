@@ -4,6 +4,7 @@
 #include <coresim/scene/SceneConfig.hpp>
 #include <coresim/scene/Camera.hpp>
 #include <vector>
+#include <coresim/studio/BuildBreak.hpp>
 #include <memory>
 #include <coresim/studio/SandboxEditor.hpp>
 
@@ -15,6 +16,7 @@ public:
     [[nodiscard]] glm::vec3 gravity() const noexcept;
     [[nodiscard]] const SceneConfig& config() const noexcept { return config_; }
     SandboxEditor* editor() noexcept { return editor_.get(); }
+    BuildBreak* game() noexcept { return game_.get(); }
     void update(float delta_seconds);
     void reset_physics();
     [[nodiscard]] World& world() noexcept { return world_; }
@@ -34,6 +36,7 @@ private:
     float particle_extent_{};
     World world_;
     std::unique_ptr<SandboxEditor> editor_;
+    std::unique_ptr<BuildBreak> game_;
     std::vector<InitialMotion> initial_motion_;
 };
 } // namespace coresim

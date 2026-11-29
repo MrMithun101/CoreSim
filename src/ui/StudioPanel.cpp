@@ -9,6 +9,7 @@ bool StudioPanel::draw(StudioSession& session, Camera& camera) {
     frame_ms_[frame_index_] = ImGui::GetIO().DeltaTime * 1000.F;
     frame_index_ = (frame_index_ + 1) % frame_ms_.size();
     frame_count_ = std::min(frame_count_ + 1, frame_ms_.size());
+    if (session.scene().game()) return build_break_controls(session,camera);
     if (session.scene().editor())
         return editor_.draw(session, camera);
     bool camera_reset = false;

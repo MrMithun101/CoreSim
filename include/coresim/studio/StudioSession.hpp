@@ -36,7 +36,7 @@ class StudioSession {
   private:
     struct State {
         explicit State(SceneConfig config) : scene(config), physics(scene.gravity()) {
-            physics.enable_rest(scene.editor() != nullptr);
+            physics.enable_rest(scene.editor() != nullptr || scene.game() != nullptr);
             if (config.kind == SceneKind::particle_lab) {
                 particles = std::make_unique<coresim::particles::ParticleSimulation>(
                     coresim::particles::Config{config.objects, config.seed, {0, 0, 0}});

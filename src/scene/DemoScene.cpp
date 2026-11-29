@@ -7,6 +7,7 @@
 namespace coresim {
 DemoScene::DemoScene(SceneConfig config) : config_(config) {
     validate_scene_config(config_);
+    if(config_.kind==SceneKind::build_break){ game_=std::make_unique<BuildBreak>(world_); return; }
     if(config_.kind==SceneKind::sandbox || config_.kind==SceneKind::structural_lab){
         editor_=std::make_unique<SandboxEditor>(world_,config_.kind==SceneKind::structural_lab);return;
     }
@@ -48,6 +49,7 @@ DemoScene::DemoScene(SceneConfig config) : config_(config) {
     world_.set_rigid_body(plane, RigidBody(0, 1));
 }
 void DemoScene::reset_physics() {
+    if(game_){game_->restart();return;}
     if(editor_){editor_->restore();return;}
     for (const auto& initial : initial_motion_) {
         auto* body = world_.rigid_body(initial.entity);
@@ -91,6 +93,7 @@ glm::vec3 DemoScene::gravity() const noexcept {
     return (config_.kind == SceneKind::particle_storm || config_.kind == SceneKind::particle_lab) ? glm::vec3(0) : glm::vec3(0,-9.81F,0);
 }
 Camera DemoScene::camera() const {
+    if(game_)return Camera({-12,10,15},-0.896F,-.42F);
     if(config_.kind==SceneKind::particle_lab)return Camera({22,16,28},-2.237F,-.42F);
     if(config_.kind==SceneKind::structural_lab)return Camera({4,5,11},-2.0F,-.25F);
     if(editor_) return Camera({9,7,12},-2.2143F,-.38F);

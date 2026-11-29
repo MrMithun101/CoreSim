@@ -8,7 +8,7 @@ namespace coresim {
 static_assert(particles::timestep == static_cast<float>(FixedStepper::step_seconds));
 StudioSession::StudioSession(SceneConfig config)
     : state_(std::make_unique<State>(config)),
-      paused_(state_->scene.editor() != nullptr || particle_lab() != nullptr) {}
+      paused_(state_->scene.editor() != nullptr || state_->scene.game() != nullptr || particle_lab() != nullptr) {}
 void StudioSession::restart_clock() noexcept {
     clock_.reset();
     ticks_ = 0;
@@ -24,7 +24,7 @@ void StudioSession::select(SceneConfig config) {
     // Construct first: validation/allocation failures leave the active scene intact.
     auto replacement = std::make_unique<State>(config);
     state_.swap(replacement);
-    if (state_->scene.editor() || particle_lab())
+    if (state_->scene.editor() || state_->scene.game() || particle_lab())
         paused_ = true;
     restart_clock();
 }
@@ -43,7 +43,7 @@ void StudioSession::reset() {
         state_->particles->reset();
         paused_ = true;
     }
-    if (state_->scene.editor())
+    if (state_->scene.editor() || state_->scene.game())
         paused_ = true;
     restart_clock();
 }
@@ -80,7 +80,10 @@ void StudioSession::advance(double seconds, Profiler* profiler, JobSystem* jobs)
     if (!std::isfinite(seconds) || seconds < 0) {
         throw std::invalid_argument("Invalid Studio frame duration");
     }
+    auto* game=state_->scene.game();
+    if(game) paused_=!game->running();
     const auto tick = [&](float step) {
+        if(game && !game->running()) return;
         using Clock = std::chrono::steady_clock;
         if (state_->particles) {
             if (particle_parallel_ && !jobs)
@@ -102,6 +105,7 @@ void StudioSession::advance(double seconds, Profiler* profiler, JobSystem* jobs)
         if (collect_)
             physics_ms_ = std::chrono::duration<double, std::milli>(Clock::now() - begin).count();
         state_->scene.update(step);
+        if(game) game->after_step(step);
         ++ticks_;
     };
     const bool discard = discard_frames_ > 0;

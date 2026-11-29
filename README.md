@@ -1,3 +1,8 @@
+> **Experiment branch: Build it / Break it.** The app now opens a local two-player
+> block-building and projectile challenge. Twenty blocks, three shots, then swap roles.
+> See [prototype controls and rules](docs/build-it-break-it.md).
+> The original editor remains available through **Back to Structural Lab**.
+
 # CoreSim Studio
 
 A custom C++20 real-time physics sandbox and systems-performance laboratory. **CoreSim Studio** opens in **Structural Lab**, where a heavy steel sphere can knock down a tower of 24 independent wooden beams. Build experiments with collider-backed shapes, select and transform bodies in the viewport, edit physical properties, run the simulation, and save or load versioned scenes.
