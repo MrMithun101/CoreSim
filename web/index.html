@@ -1,15 +1,15 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CoreSim · Build it, Break it</title><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CoreSim · Protect the Core</title><link rel="stylesheet" href="style.css"></head>
 <body><aside>
-<p class="eyebrow">CORESIM / BROWSER EXPERIMENT</p><h1>Build it.<br>Break it.</h1>
-<p>20 blocks. 3 shots. Two players, one computer.</p>
+<p class="eyebrow">CORESIM / BROWSER EXPERIMENT</p><h1>Protect<br>the Core.</h1>
+<p>Build a defense with 20 blocks. Knock the glowing core off its pedestal in 3 shots.</p>
 <p id="status" role="status">Loading C++ simulation…</p>
 <fieldset id="controls" disabled>
 <h2 id="phase">Build a defense</h2><p id="turn"></p>
-<div id="build"><p>Click the foundation or a block to stack. Right-click to remove the top block.</p><div class="row"><button data-action="starter">Starter tower</button><button data-action="undo" id="undo">Undo</button><button data-action="clear">Clear</button></div><button class="primary" data-action="attack" id="attack">Switch to attacker</button></div>
-<div id="aim" hidden><p>Launch from the silver marker toward the structure.</p><label>Direction <output id="yawValue">0°</output><input id="yaw" type="range" min="-25" max="25" value="0"></label><label>Elevation <output id="elevationValue">8°</output><input id="elevation" type="range" min="0" max="35" value="8"></label><label>Speed <output id="speedValue">16 m/s</output><input id="speed" type="range" min="8" max="22" value="16"></label><button class="primary" id="fire">Fire projectile</button></div>
+<div id="build"><p>Click the foundation or a block to stack. Right-click to remove the top block.</p><div class="row"><button data-action="starter">Starter defense</button><button data-action="undo" id="undo">Undo</button><button data-action="clear">Clear</button></div><button class="primary" data-action="attack" id="attack">Switch to attacker</button></div>
+<div id="aim" hidden><p>Attacker: knock the core off the central pedestal. If it survives 3 shots, the builder wins.</p><label>Direction <output id="yawValue">0°</output><input id="yaw" type="range" min="-25" max="25" value="0"></label><label>Elevation <output id="elevationValue">8°</output><input id="elevation" type="range" min="0" max="35" value="8"></label><label>Speed <output id="speedValue">16 m/s</output><input id="speed" type="range" min="8" max="22" value="16"></label><button class="primary" id="fire">Fire projectile</button></div>
 <div id="running" hidden><p id="countdown"></p><progress id="progress" max="6" value="0"></progress></div>
-<div id="result" hidden><h2 id="winner"></h2><p id="scores"></p><button class="primary" id="next">Swap roles</button></div>
-<p id="message" role="status"></p><hr><button id="resetCamera">Reset camera</button><button data-action="restart">New match</button></fieldset>
-<p class="help">Drag to orbit · Scroll to zoom<br>Desktop mouse recommended<br>Amber blocks are outside the foundation.<br>Scores lock after the third shot.</p>
-</aside><main><canvas id="arena" aria-label="3D build and break arena"></canvas><div id="hud">Preparing arena…</div><div id="metrics"></div><p id="hint">Click to build · Drag to orbit</p></main><script type="module" src="app.mjs"></script></body></html>
+<div id="result" hidden><h2 id="winner"></h2><p id="scores"></p><button data-action="retry">Rebuild this defense</button><button class="primary" id="next">Swap roles</button></div>
+<p id="message" role="status"></p><hr><button id="sound" aria-pressed="false">Sound: on</button><button id="resetCamera">Reset camera</button><button data-action="restart">New match</button></fieldset>
+<p class="help">Drag to orbit · Scroll to zoom<br>Desktop mouse recommended<br>Two players, one computer.<br>One point per round. Then swap roles.<br>Core falls below the pedestal top or its center moves 0.8 m sideways: attacker wins.</p>
+</aside><main><canvas id="arena" aria-label="3D build and break arena"></canvas><div id="hud">Preparing arena…</div><div id="metrics"></div><div id="moment" role="status" hidden>CORE DOWN</div><p id="hint">Click to build · Drag to orbit</p></main><script type="module" src="app.mjs"></script></body></html>

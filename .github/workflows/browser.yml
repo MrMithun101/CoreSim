@@ -25,7 +25,9 @@ jobs:
           emcmake cmake -S web -B build-web -DCMAKE_BUILD_TYPE=Release
           cmake --build build-web --parallel 2
       - name: Exercise actual wasm physics and both match rounds
-        run: node web/smoke.mjs build-web/coresim.mjs
+        run: |
+          node build-web/coresim_core_rules.cjs
+          node web/smoke.mjs build-web/coresim.mjs
       - name: Package static browser prototype
         uses: actions/upload-artifact@v4
         with:

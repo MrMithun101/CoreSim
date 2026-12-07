@@ -10,7 +10,13 @@ class BuildBreak {
   public:
     enum class Phase { build, settle, aim, flight, result };
     static constexpr int block_budget = 20, shot_budget = 3;
-    explicit BuildBreak(World& world);
+    enum class Mode { classic, protect_core };
+    explicit BuildBreak(World& world, Mode mode = Mode::classic);
+    Mode mode() const { return mode_; }
+    Entity core() const { return core_; }
+    bool core_lost() const { return core_lost_; }
+    int round_winner() const { return round_winner_; }
+    void retry_defense();
     Phase phase() const { return phase_; }
     bool running() const { return phase_ == Phase::settle || phase_ == Phase::flight; }
     int builder() const { return round_ == 0 ? 1 : 2; }
@@ -48,7 +54,14 @@ class BuildBreak {
     void require(Phase phase) const;
     void rebuild();
     void remember();
+    bool core_displaced() const;
+    void finish_core_round(int winner);
     World& world_;
+    Mode mode_;
+    Entity core_{};
+    bool core_lost_{};
+    int round_winner_{};
+    std::array<int, 2> round_start_scores_{};
     Phase phase_{Phase::build};
     std::vector<glm::ivec2> layout_;
     std::vector<std::vector<glm::ivec2>> undo_;

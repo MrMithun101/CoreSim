@@ -16,6 +16,8 @@ act('add',target.x,target.z);assert.equal(sim.state().blocks,1);
 act('undo');assert.equal(sim.state().blocks,0);
 assert.notEqual(sim.action('attack',0,0,0),'');
 assert.notEqual(sim.action('add',NaN,0,0),'');
+assert.notEqual(sim.action('add',0,0,0),'');
+assert.ok(sim.instances().some((v,i)=>i%20===19&&v===2),'Glowing core render instance');
 const advance=(max=1000)=>{let n=0;while([1,3].includes(sim.state().phase)&&n++<max)sim.tick(1/60);assert.ok(n<max,'Phase must finish');};
 for(let round=0;round<2;round++){
   act('starter');assert.equal(sim.state().blocks,20);
@@ -24,14 +26,18 @@ for(let round=0;round<2;round++){
   sim.tick(NaN);sim.tick(-1);advance();assert.equal(sim.state().phase,2);
   const paused=sim.state().ticks;sim.tick(.1);assert.equal(sim.state().ticks,paused);
   assert.notEqual(sim.action('fire',0,0,99),'');
-  for(let shot=0;shot<3;shot++){
+  for(let shot=0;shot<3&&sim.state().phase===2;shot++){
     act('fire',0,8,16);advance();assert.equal(sim.state().shots,shot+1);
-    assert.equal(sim.state().phase,shot===2?4:2);
+    assert.ok([2,4].includes(sim.state().phase));
     const data=sim.instances();assert.equal(data.length%20,0);assert.ok(data.every(Number.isFinite));
   }
+  assert.equal(sim.state().phase,4);
+  assert.equal(sim.state().score1+sim.state().score2,round+1);
+  assert.ok([1,2].includes(sim.state().roundWinner));
   if(round===0)act('swap');
 }
 assert.ok(sim.state().score1>=0&&sim.state().score1<=20);
 assert.ok(sim.state().score2>=0&&sim.state().score2<=20);
-console.log('WebAssembly full two-round match passed:',sim.state());
+console.log('Protect the Core WebAssembly match passed:',sim.state());
+const scoreBefore=sim.state().score1+sim.state().score2;act('retry');assert.equal(sim.state().blocks,20);assert.equal(sim.state().score1+sim.state().score2,scoreBefore-1);assert.equal(sim.state().coreLost,false);
 act('restart');assert.equal(sim.state().blocks,0);assert.equal(sim.state().score1,0);assert.equal(sim.state().score2,0);

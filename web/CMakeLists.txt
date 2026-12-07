@@ -34,3 +34,13 @@ set_target_properties(coresim PROPERTIES SUFFIX ".mjs")
 foreach(asset index.html app.mjs style.css vercel.json)
     configure_file(${asset} ${asset} COPYONLY)
 endforeach()
+
+# The same state-machine tests also run natively through the root CMake project.
+get_target_property(rule_sources coresim SOURCES)
+list(REMOVE_ITEM rule_sources browser.cpp)
+add_executable(coresim_core_rules ../tests/ProtectCoreTests.cpp ${rule_sources})
+target_include_directories(coresim_core_rules PRIVATE ../include)
+target_link_libraries(coresim_core_rules PRIVATE glm::glm)
+target_compile_options(coresim_core_rules PRIVATE -fexceptions)
+target_link_options(coresim_core_rules PRIVATE -fexceptions -sENVIRONMENT=node)
+set_target_properties(coresim_core_rules PROPERTIES SUFFIX ".cjs")

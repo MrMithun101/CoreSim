@@ -12,17 +12,25 @@
 namespace {
 using emscripten::val;
 coresim::World world;
-coresim::BuildBreak game(world);
+coresim::BuildBreak game(world, coresim::BuildBreak::Mode::protect_core);
 coresim::PhysicsSystem physics;
 constexpr double step = 1.0 / 120.0;
 double accumulator{}, dropped{};
-unsigned ticks{};
+unsigned ticks{}, impacts{};
+glm::vec3 impact_position{};
+float impact_cooldown{};
 glm::mat4 vp(1);
 glm::vec3 eye{};
 bool camera_ready{};
 
 val state() {
     auto s = val::object();
+    s.set("coreLost", game.core_lost());
+    s.set("roundWinner", game.round_winner());
+    const auto position = world.transform(game.core())->position;
+    s.set("coreX", position.x); s.set("coreY", position.y); s.set("coreZ", position.z);
+    s.set("impact", impacts);
+    s.set("impactX", impact_position.x); s.set("impactY", impact_position.y); s.set("impactZ", impact_position.z);
     s.set("phase", static_cast<int>(game.phase()));
     s.set("blocks", game.blocks().size());
     s.set("round", game.round());
@@ -52,10 +60,25 @@ void tick(double seconds) {
     physics.enable_rest(true);
     int count = 0;
     while (accumulator >= step && count++ < 12 && game.running()) {
+        std::vector<std::pair<coresim::Entity, glm::vec3>> velocities;
+        if (game.phase() == coresim::BuildBreak::Phase::flight)
+            for (const auto& entry : world.meshes())
+                if (entry.entity == game.core() || world.mesh(entry.entity)->kind == coresim::MeshKind::sphere)
+                    velocities.emplace_back(entry.entity, world.rigid_body(entry.entity)->velocity);
         physics.step(world, static_cast<float>(step)); // No worker pool on web.
+        impact_cooldown = std::max(0.F, impact_cooldown - static_cast<float>(step));
+        for (const auto& [id, before] : velocities) {
+            if (impact_cooldown == 0 && glm::length(world.rigid_body(id)->velocity - before) > 2.5F) {
+                ++impacts;
+                impact_position = world.transform(id)->position;
+                impact_cooldown = .12F;
+            }
+        }
+        const bool was_lost = game.core_lost();
         game.after_step(static_cast<float>(step));
         accumulator -= step;
         ++ticks;
+        if (!was_lost && game.core_lost()) { accumulator = 0; break; }
     }
     if (!game.running())
         accumulator = 0;
@@ -82,11 +105,14 @@ std::string action(const std::string& name, float a, float b, float c) {
             game.fire(a, b, c);
         else if (name == "swap")
             game.swap_roles();
+        else if (name == "retry")
+            game.retry_defense();
         else if (name == "restart")
             game.restart();
         else
             return "Unknown action";
         accumulator = 0;
+        impact_cooldown = 0;
         return {};
     } catch (const std::exception& error) {
         return error.what();
@@ -143,8 +169,9 @@ val instances() {
             color = {.8F, .85F, .93F};
         if (game.phase() != coresim::BuildBreak::Phase::build && game.block_outside(entry.entity))
             color = {1.F, .7F, .15F};
+        if (entry.entity == game.core()) color = game.core_lost() ? glm::vec3(1.F, .2F, .3F) : glm::vec3(.25F, 1.F, .9F);
         data.insert(data.end(), {color.r, color.g, color.b,
-                                 mesh->kind == coresim::MeshKind::sphere ? 1.F : 0.F});
+                                 entry.entity == game.core() ? 2.F : mesh->kind == coresim::MeshKind::sphere ? 1.F : 0.F});
     }
     return val(emscripten::typed_memory_view(data.size(), data.data()));
 }

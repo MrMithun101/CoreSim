@@ -18,7 +18,7 @@ Entity box(World& world, glm::vec3 p, glm::vec3 scale, float mass, Finish finish
 }
 bool cell(int x, int z) { return x >= -2 && x <= 2 && z >= -2 && z <= 2; }
 } // namespace
-BuildBreak::BuildBreak(World& world) : world_(world) {
+BuildBreak::BuildBreak(World& world, Mode mode) : world_(world), mode_(mode) {
     const auto ground = box(world_, {0, -.25F, 0}, {18, .25F, 14}, 0, Finish::concrete);
     world_.set_collider(ground, PlaneCollider({0, 1, 0}, .25F));
     // Visual foundation strips have no collider: the line is a scoring boundary, not a wall.
@@ -29,6 +29,10 @@ BuildBreak::BuildBreak(World& world) : world_(world) {
                      Finish::plastic);
         world_.remove_collider(a);
         world_.remove_collider(b);
+    }
+    if (mode_ == Mode::protect_core) {
+        box(world_, {0, .5F, 0}, {.5F, .5F, .5F}, 0, Finish::plastic);
+        rebuild();
     }
 }
 void BuildBreak::require(Phase p) const {
@@ -94,6 +98,8 @@ std::optional<BuildBreak::Placement> BuildBreak::placement(glm::vec3 origin,
     const char* why = nullptr;
     if (!cell(x, z))
         why = "Outside foundation";
+    else if (mode_ == Mode::protect_core && x == 0 && z == 0)
+        why = "Core pedestal: build around it";
     else if (layout_.size() >= block_budget)
         why = "20-block budget reached";
     else if (h >= 8)
@@ -126,6 +132,12 @@ void BuildBreak::rebuild() {
         world_.destroy(id);
     blocks_.clear();
     projectiles_.clear();
+    if (mode_ == Mode::protect_core) {
+        world_.destroy(core_);
+        core_ = box(world_, {0, 1.451F, 0}, {.45F, .45F, .45F}, 1.25F, Finish::plastic);
+        core_lost_ = false;
+        round_winner_ = 0;
+    }
     std::array<int, 25> heights{};
     for (auto c : layout_) {
         auto& h = heights[static_cast<std::size_t>((c.y + 2) * 5 + c.x + 2)];
@@ -138,7 +150,7 @@ void BuildBreak::rebuild() {
 }
 void BuildBreak::add(int x, int z) {
     require(Phase::build);
-    if (!cell(x, z) || layout_.size() >= block_budget || height(x, z) >= 8)
+    if ((mode_ == Mode::protect_core && x == 0 && z == 0) || !cell(x, z) || layout_.size() >= block_budget || height(x, z) >= 8)
         throw std::invalid_argument("Use a foundation cell, at most 20 blocks and 8 per column");
     remember();
     layout_.push_back({x, z});
@@ -167,10 +179,18 @@ void BuildBreak::starter() {
     require(Phase::build);
     remember();
     layout_.clear();
-    for (int y = 0; y < 5; ++y)
-        for (int x = 0; x < 2; ++x)
-            for (int z = 0; z < 2; ++z)
-                layout_.push_back({x, z});
+    if (mode_ == Mode::protect_core) {
+        // Two-high perimeter, then reinforce the wall facing the launcher.
+        for (int y = 0; y < 2; ++y)
+            for (int x = -1; x <= 1; ++x)
+                for (int z = -1; z <= 1; ++z)
+                    if (x || z) layout_.push_back({x, z});
+        for (int z = -2; z <= 1; ++z) layout_.push_back({-2, z});
+    } else {
+        for (int y = 0; y < 5; ++y)
+            for (int x = 0; x < 2; ++x)
+                for (int z = 0; z < 2; ++z) layout_.push_back({x, z});
+    }
     rebuild();
 }
 bool BuildBreak::block_outside(Entity entity) const {
@@ -193,6 +213,7 @@ void BuildBreak::start_attack() {
     // Equal budgets prevent winning by submitting an almost-empty structure.
     if (layout_.size() != block_budget)
         throw std::logic_error("Place all 20 blocks before handing over");
+    round_start_scores_ = scores_;
     phase_ = Phase::settle;
     remaining_ = 3;
     message_.clear();
@@ -225,12 +246,17 @@ void BuildBreak::after_step(float seconds) {
         throw std::invalid_argument("Invalid game timestep");
     if (!running())
         return;
+    if (mode_ == Mode::protect_core && phase_ == Phase::flight && !core_lost_ && core_displaced()) {
+        core_lost_ = true;
+        remaining_ = .35F; // Short simulated aftermath; the browser presents it in slow motion.
+        return;
+    }
     remaining_ = std::max(0.F, remaining_ - seconds);
     if (remaining_ > 0)
         return;
     if (phase_ == Phase::settle) {
         const bool unstable =
-            outside() != 0 || std::any_of(blocks_.begin(), blocks_.end(), [&](Entity id) {
+            (mode_ == Mode::protect_core && core_displaced()) || outside() != 0 || std::any_of(blocks_.begin(), blocks_.end(), [&](Entity id) {
                 const auto& b = *world_.rigid_body(id);
                 return !std::isfinite(glm::length(b.velocity)) || glm::length(b.velocity) > .35F ||
                        glm::length(b.angular_velocity) > .35F;
@@ -242,12 +268,41 @@ void BuildBreak::after_step(float seconds) {
             return;
         }
         phase_ = Phase::aim;
-    } else if (shots_ < shot_budget)
+    } else if (mode_ == Mode::protect_core && core_lost_)
+        finish_core_round(attacker());
+    else if (shots_ < shot_budget)
         phase_ = Phase::aim;
+    else if (mode_ == Mode::protect_core)
+        finish_core_round(builder());
     else {
         scores_[static_cast<std::size_t>(attacker() - 1)] = outside();
         phase_ = Phase::result;
     }
+}
+bool BuildBreak::core_displaced() const {
+    const auto* t = world_.transform(core_);
+    if (!t) return true;
+    const auto p = t->position;
+    // Center crosses the pedestal's safety boundary or drops below its top.
+    return !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+           std::abs(p.x) > .8F || std::abs(p.z) > .8F || p.y < 1.F;
+}
+void BuildBreak::finish_core_round(int winner) {
+    round_winner_ = winner;
+    ++scores_[static_cast<std::size_t>(winner - 1)];
+    phase_ = Phase::result;
+    remaining_ = 0;
+}
+void BuildBreak::retry_defense() {
+    require(Phase::result);
+    if (mode_ != Mode::protect_core) throw std::logic_error("Retry is a Protect the Core action");
+    scores_ = round_start_scores_;
+    shots_ = 0;
+    remaining_ = 0;
+    phase_ = Phase::build;
+    undo_.clear();
+    rebuild();
+    message_ = "Defense restored. Improve it, then hand over again.";
 }
 void BuildBreak::swap_roles() {
     require(Phase::result);
@@ -266,6 +321,7 @@ void BuildBreak::restart() {
     undo_.clear();
     round_ = shots_ = 0;
     scores_ = {};
+    round_start_scores_ = {};
     phase_ = Phase::build;
     remaining_ = 0;
     layout_.clear();
