@@ -180,3 +180,50 @@ TEST_CASE("Build break undo restores edits atomically and does not cross matches
     REQUIRE_FALSE(g.can_undo());
     REQUIRE(g.blocks().empty());
 }
+TEST_CASE("Build break live feedback shares scoring boundaries and does not latch early") {
+    World world;
+    BuildBreak game(world);
+    game.starter();
+    const auto block = game.blocks().front();
+    const auto original = world.transform(block)->position;
+    const auto other = world.create();
+    world.set_transform(other).position = {9, 1, 0};
+    REQUIRE_FALSE(game.block_outside(other));
+    world.transform(block)->position.x = 2.75F;
+    REQUIRE_FALSE(game.block_outside(block));
+    REQUIRE(game.outside() == 0);
+    world.transform(block)->position.x = 2.76F;
+    REQUIRE(game.block_outside(block));
+    REQUIRE(game.outside() == 1);
+    world.transform(block)->position = original;
+    REQUIRE_FALSE(game.block_outside(block));
+    REQUIRE(game.outside() == 0);
+    game.start_attack();
+    game.after_step(3.1F);
+    REQUIRE(game.phase() == BuildBreak::Phase::aim);
+    for (int shot = 0; shot < 3; ++shot) {
+        game.fire(0, 8, 18);
+        world.transform(block)->position.x = 4;
+        REQUIRE(game.outside() == 1);
+        REQUIRE(game.score(2) == 0);
+        if (shot < 2) {
+            world.transform(block)->position = original;
+            game.after_step(6.1F);
+            REQUIRE(game.outside() == 0);
+            REQUIRE(game.score(2) == 0);
+        } else
+            game.after_step(6.1F);
+    }
+    REQUIRE(game.phase() == BuildBreak::Phase::result);
+    REQUIRE(game.score(2) == 1);
+    world.transform(block)->position = original;
+    REQUIRE(game.outside() == 0);
+    REQUIRE(game.score(2) == 1);
+    game.swap_roles();
+    REQUIRE(game.outside() == 0);
+    REQUIRE(game.score(2) == 1);
+    REQUIRE_FALSE(game.block_outside(block));
+    game.restart();
+    REQUIRE(game.outside() == 0);
+    REQUIRE(game.score(2) == 0);
+}

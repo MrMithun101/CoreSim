@@ -42,6 +42,7 @@ class BuildBreak {
     void swap_roles();
     void restart();
     int outside() const;
+    bool block_outside(Entity entity) const;
 
   private:
     void require(Phase phase) const;

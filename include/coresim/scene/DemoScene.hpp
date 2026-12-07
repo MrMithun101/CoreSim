@@ -17,6 +17,7 @@ public:
     [[nodiscard]] const SceneConfig& config() const noexcept { return config_; }
     SandboxEditor* editor() noexcept { return editor_.get(); }
     BuildBreak* game() noexcept { return game_.get(); }
+    const BuildBreak* game() const noexcept { return game_.get(); }
     void update(float delta_seconds);
     void reset_physics();
     [[nodiscard]] World& world() noexcept { return world_; }

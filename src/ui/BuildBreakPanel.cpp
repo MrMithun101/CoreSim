@@ -72,31 +72,24 @@ bool StudioPanel::build_break_controls(StudioSession& session, Camera& camera) {
         if (ImGui::Button("FIRE", {280, 44}))
             action([&] { game.fire(shot_yaw_, shot_elevation_, shot_speed_); });
     } else if (phase == Phase::flight) {
-        ImGui::Text("SHOT %d / 3   %.1f s left", game.shots(), game.remaining());
-        ImGui::TextWrapped(
-            "Physics runs for six seconds per shot. Aim again when the timer finishes.");
+        ImGui::Text("SHOT %d / 3 IN PROGRESS", game.shots());
+        ImGui::Text("%.1f seconds remaining", game.remaining());
+        ImGui::ProgressBar(std::clamp(game.remaining() / 6.F, 0.F, 1.F), {-1, 12}, "");
+        ImGui::TextWrapped(game.shots() == 3 ? "Final score locks when this timer ends."
+                                             : "Wait for the timer, then aim your next shot.");
     } else {
-        ImGui::Text("PLAYER %d SCORED %d / 20", game.attacker(), game.score(game.attacker()));
-        if (game.round() == 0) {
-            if (ImGui::Button("Swap roles - round 2", {280, 40}))
-                action([&] {
-                    game.swap_roles();
-                    shot_yaw_ = 0;
-                    shot_elevation_ = 8;
-                    shot_speed_ = 18;
-                });
-        } else {
-            const int a = game.score(1), b = game.score(2);
-            if (a == b)
-                ImGui::Text("MATCH DRAW");
-            else
-                ImGui::Text("PLAYER %d WINS", a > b ? 1 : 2);
-            if (ImGui::Button("Play again", {280, 40}))
-                action([&] { game.restart(); });
-        }
+        ImGui::TextUnformatted(game.round() == 0 ? "ROUND COMPLETE" : "MATCH COMPLETE");
+        ImGui::Text("Player %d attack: %d / 20", game.attacker(), game.score(game.attacker()));
+        ImGui::TextWrapped("The score is locked. Review the highlighted blocks and continue using "
+                           "the result card.");
     }
     ImGui::Separator();
-    ImGui::Text("Attack scores: P1 %d   P2 %d", game.score(1), game.score(2));
+    if (game.round() == 0 && game.phase() != Phase::result)
+        ImGui::TextUnformatted("Attack scores: both players pending");
+    else if (game.round() == 0 || game.phase() != Phase::result)
+        ImGui::Text("Attack scores: P1 pending | P2 %d", game.score(2));
+    else
+        ImGui::Text("Attack scores: P1 %d | P2 %d", game.score(1), game.score(2));
     ImGui::TextWrapped("Score: block centers outside the foundation after shot 3. Higher attack "
                        "score wins. Ground and projectiles never count.");
     if (!game.message().empty())
@@ -127,6 +120,60 @@ bool StudioPanel::build_break_controls(StudioSession& session, Camera& camera) {
     }
     ImGui::TextWrapped("WASD move | Q/E vertical\nRight-drag look | Esc close");
     ImGui::End();
+    if (game.phase() == Phase::result) {
+        const float left = display.x > 700 ? 334.F : 12.F;
+        const float width = std::max(220.F, std::min(430.F, display.x - left - 12.F));
+        ImGui::SetNextWindowPos({left + (display.x - left) * .5F, display.y - 20.F},
+                                ImGuiCond_Always, {.5F, 1.F});
+        ImGui::SetNextWindowSize({width, 0});
+        ImGui::SetNextWindowBgAlpha(.97F);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {22, 22});
+        ImGui::Begin("Match result", nullptr,
+                     ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove |
+                         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_AlwaysAutoResize |
+                         ImGuiWindowFlags_NoSavedSettings);
+        if (game.round() == 0) {
+            ImGui::TextColored({1, .75F, .3F, 1}, "ROUND 1 COMPLETE");
+            ImGui::SetWindowFontScale(1.6F);
+            ImGui::Text("PLAYER 2: %d / 20", game.score(2));
+            ImGui::SetWindowFontScale(1);
+            ImGui::TextWrapped("Attack score locked. Now Player 2 builds and Player 1 attacks.");
+        } else {
+            const int p1 = game.score(1), p2 = game.score(2);
+            ImGui::TextColored({1, .75F, .3F, 1}, "MATCH COMPLETE");
+            ImGui::SetWindowFontScale(1.6F);
+            if (p1 == p2)
+                ImGui::TextUnformatted("IT'S A DRAW");
+            else
+                ImGui::Text("PLAYER %d WINS", p1 > p2 ? 1 : 2);
+            ImGui::SetWindowFontScale(1);
+            ImGui::Text("Player 1 attack: %d / 20", p1);
+            ImGui::Text("Player 2 attack: %d / 20", p2);
+            ImGui::TextWrapped(
+                "Higher attack score wins. Both players used the same block and shot budgets.");
+        }
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+        ImGui::TextWrapped("Orange outlines mark blocks outside the foundation. The score counts "
+                           "block centers, not edges.");
+        ImGui::Spacing();
+        const bool first = game.round() == 0;
+        if (ImGui::Button(first ? "SWAP ROLES - ROUND 2" : "PLAY AGAIN", {-1, 46})) {
+            action([&] {
+                if (first)
+                    game.swap_roles();
+                else
+                    game.restart();
+            });
+            shot_yaw_ = 0;
+            shot_elevation_ = 8;
+            shot_speed_ = 18;
+            camera = session.scene().camera();
+        }
+        ImGui::End();
+        ImGui::PopStyleVar();
+    }
     build_break_placement(session, camera);
     if (phase == Phase::aim) {
         const auto vp = camera.projection(display.x / display.y) * camera.view();
@@ -265,5 +312,98 @@ void StudioPanel::build_break_placement(StudioSession& session, Camera& camera) 
     if (game.height(target->x, target->z) > 0)
         ImGui::TextUnformatted("Right-click: remove top block");
     ImGui::EndTooltip();
+}
+void StudioPanel::draw_game_feedback(const StudioSession& session, const Camera& camera) {
+    const auto* game = session.scene().game();
+    using Phase = BuildBreak::Phase;
+    if (!game || game->phase() == Phase::build)
+        return;
+    const auto size = ImGui::GetIO().DisplaySize;
+    if (size.x <= 0 || size.y <= 0)
+        return;
+    const bool locked = game->phase() == Phase::result;
+    const int count = locked ? game->score(game->attacker()) : game->outside();
+    const float left = size.x > 700 ? 334.F : 12.F;
+    ImGui::SetNextWindowPos({left, 12});
+    ImGui::SetNextWindowSize({std::max(220.F, size.x - left - 12), 0});
+    ImGui::SetNextWindowBgAlpha(.92F);
+    ImGui::Begin("Match feedback", nullptr,
+                 ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing);
+    ImGui::SetWindowFontScale(1.3F);
+    if (locked)
+        ImGui::Text("LOCKED ATTACK SCORE: %d / 20", count);
+    else
+        ImGui::Text("BLOCKS OUTSIDE: %d / 20  |  LIVE", count);
+    ImGui::SetWindowFontScale(1);
+    if (game->phase() == Phase::aim) {
+        if (game->shots() == 0)
+            ImGui::Text("PLAYER %d - READY FOR SHOT 1 / 3", game->attacker());
+        else
+            ImGui::Text("READY FOR NEXT SHOT - %d / 3", game->shots() + 1);
+    } else if (game->phase() == Phase::flight) {
+        ImGui::Text("SHOT %d / 3  |  %.1f s remaining%s", game->shots(), game->remaining(),
+                    game->shots() == 3 ? "  |  FINAL SHOT" : "");
+        ImGui::ProgressBar(std::clamp(game->remaining() / 6.F, 0.F, 1.F), {-1, 10}, "");
+    } else if (game->phase() == Phase::settle)
+        ImGui::Text("STABILITY CHECK  |  %.1f s remaining", game->remaining());
+    if (!locked)
+        ImGui::TextWrapped("Live count can rise or fall. Your attack score locks after shot 3.");
+    else
+        ImGui::TextUnformatted(
+            "Round finished. Orange outlines identify blocks outside the foundation.");
+    ImGui::End();
+    if (game->phase() == Phase::settle)
+        return;
+    const auto vp = camera.projection(size.x / size.y) * camera.view();
+    auto* draw = ImGui::GetBackgroundDrawList();
+    // Clip edges in homogeneous space before perspective division. This keeps
+    // highlights safe when the camera is inside a block or looking away.
+    const auto line = [&](glm::vec3 from, glm::vec3 to) {
+        auto a = vp * glm::vec4(from, 1), b = vp * glm::vec4(to, 1);
+        for (int axis = 0; axis < 3; ++axis)
+            for (int sign : {-1, 1}) {
+                const float fa = a.w + static_cast<float>(sign) * a[axis],
+                            fb = b.w + static_cast<float>(sign) * b[axis];
+                if (fa < 0 && fb < 0)
+                    return;
+                if (fa < 0 || fb < 0) {
+                    const auto cut = a + (b - a) * (fa / (fa - fb));
+                    if (fa < 0)
+                        a = cut;
+                    else
+                        b = cut;
+                }
+            }
+        if (a.w <= 1e-5F || b.w <= 1e-5F)
+            return;
+        draw->AddLine({(1 + a.x / a.w) * size.x * .5F, (1 - a.y / a.w) * size.y * .5F},
+                      {(1 + b.x / b.w) * size.x * .5F, (1 - b.y / b.w) * size.y * .5F},
+                      IM_COL32(255, 180, 65, 255), 3);
+    };
+    draw->PushClipRect({left, 12}, {size.x, size.y}, true);
+    for (auto id : game->blocks()) {
+        if (!game->block_outside(id))
+            continue;
+        const auto& t = *session.scene().world().transform(id);
+        const auto matrix = t.matrix();
+        bool finite = true;
+        for (int col = 0; col < 4; ++col)
+            for (int row = 0; row < 4; ++row)
+                finite = finite && std::isfinite(matrix[col][row]);
+        if (!finite)
+            continue;
+        for (int bits = 0; bits < 8; ++bits)
+            for (int axis = 0; axis < 3; ++axis)
+                if (!(bits & (1 << axis))) {
+                    glm::vec3 a{bits & 1 ? 1.F : -1.F, bits & 2 ? 1.F : -1.F,
+                                bits & 4 ? 1.F : -1.F};
+                    auto b = a;
+                    b[axis] = 1;
+                    line(glm::vec3(matrix * glm::vec4(a, 1)), glm::vec3(matrix * glm::vec4(b, 1)));
+                }
+    }
+    draw->PopClipRect();
 }
 } // namespace coresim

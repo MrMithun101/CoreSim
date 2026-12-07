@@ -31,6 +31,18 @@ WASD and Q/E move the camera; right-drag looks around. **Reset camera** restores
 
 ![Invalid placement feedback](images/build-break-placement-invalid.png)
 
+## Match feedback
+
+During an attack, the top HUD shows **Blocks outside / 20 — Live**, the shot number, a countdown, and a progress bar. Between shots it says **Ready for next shot**. The live count may fall if a block returns inside; only the count at the end of shot three becomes the saved attack score.
+
+Orange outlines identify original blocks whose centers are currently outside the scoring boundary. They use the same boundary predicate as the counter and score; ground and projectiles are excluded. Outlines are a screen-space overlay and can appear through other geometry. No forces, materials, collision rules, budgets, or shot durations change.
+
+The round-result card shows the locked score and **Swap roles — Round 2**. The final card shows both attack scores and the winner (or draw), with **Play again**. Both actions reset the camera and aim controls; swapping preserves the first attack score, while playing again clears the match. Pending attack scores are labelled pending rather than shown as completed zeroes.
+
+![Live shot feedback](images/build-break-feedback-live.png)
+
+![Round result and scored blocks](images/build-break-feedback-result.png)
+
 ## Limits
 
 The placement ghost is a screen-space translucent overlay, not a physics body; it may appear through other geometry. Pointing at any face selects that column and adds/removes its top block.
@@ -39,6 +51,6 @@ This first prototype uses grid-stacked cubes with rigid-body contact, not joints
 
 ## Validation
 
-Validation on Apple Silicon: all 75 non-display CTest entries and all 9 display entries passed. The UI suite exercises placing/removing blocks, the starter tower, handover, and firing (375 assertions across the UI suites, including direct placement, click-versus-drag removal, keyboard/button undo, and invalid targets).
+Validation on Apple Silicon: all 75 non-display CTest entries and all 9 display entries passed. The UI suite exercises placing/removing blocks, the starter tower, handover, and firing (covering direct placement, removal, undo, a full two-round match, visible scored-block outlines, role swap, and Play again).
 
 `coresim_tests "Build break*"` exercises budgets, phase locks, input bounds, scoring boundaries, stability rejection, frozen handover, all six shots over a full two-round match, and restart through the real physics path.

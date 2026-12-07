@@ -5,6 +5,7 @@
 #include <coresim/studio/StudioSession.hpp>
 #include <coresim/renderer/Renderer.hpp>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <glad/gl.h>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
@@ -47,6 +48,7 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
         panel.set_submission_ms(std::chrono::duration<double,std::milli>(Profiler::Clock::now()-render_start).count());
         if((!session.scene().editor() && !session.scene().game() && !session.particle_lab()) || panel.analyze()) ui.draw(profiler,true);
         panel.draw_particle_debug(session,camera);
+        panel.draw_game_feedback(session,camera);
         ui.render();
         REQUIRE(ImGui::GetDrawData()->TotalVtxCount>0);
         REQUIRE(glGetError()==GL_NO_ERROR);
@@ -242,9 +244,47 @@ TEST_CASE("Studio controls select scenes and drive paused simulation through the
     frame();frame();
     capture_lab(std::getenv("CORESIM_BUILD_BREAK_AIM_IMAGE"));
     click(160,230); REQUIRE(game.phase()==BuildBreak::Phase::flight);
-    for(int i=0;i<730;++i)session.advance(FixedStepper::step_seconds);
-    REQUIRE(game.shots()==1);
-    frame();
+    for(int i=0;i<120;++i)session.advance(FixedStepper::step_seconds);
+    frame();capture_lab(std::getenv("CORESIM_MATCH_FLIGHT_IMAGE"));
+    for(int i=0;i<610;++i)session.advance(FixedStepper::step_seconds);
+    REQUIRE(game.shots()==1);REQUIRE(game.phase()==BuildBreak::Phase::aim);
+    frame();capture_lab(std::getenv("CORESIM_MATCH_READY_IMAGE"));
+    for(int shot=1;shot<3;++shot) {
+        click(160,230);REQUIRE(game.phase()==BuildBreak::Phase::flight);
+        for(int i=0;i<730;++i)session.advance(FixedStepper::step_seconds);
+        frame();
+    }
+    REQUIRE(game.phase()==BuildBreak::Phase::result);
+    REQUIRE(game.score(2)>0);
+    capture_lab(std::getenv("CORESIM_MATCH_ROUND_IMAGE"));
+    std::vector<unsigned char> match_pixels(1280*720*4);
+    glReadPixels(0,0,1280,720,GL_RGBA,GL_UNSIGNED_BYTE,match_pixels.data());
+    std::size_t amber=0;
+    for(int y=0;y<500;++y)for(int x=334;x<1280;++x) {
+        const auto i=static_cast<std::size_t>((y*1280+x)*4);
+        if(match_pixels[i]>245 && match_pixels[i+1]>175 && match_pixels[i+1]<185 && match_pixels[i+2]>60 && match_pixels[i+2]<70)++amber;
+    }
+    REQUIRE(amber>20);
+    const auto result_action=[&] {
+        frame();frame(); // Let the new auto-sized card settle before clicking.
+        const auto* card=ImGui::FindWindowByName("Match result");REQUIRE(card!=nullptr);
+        click(card->Pos.x+card->Size.x*.5F,card->Pos.y+card->Size.y-45);
+    };
+    result_action();REQUIRE(game.round()==1);REQUIRE(game.phase()==BuildBreak::Phase::build);
+    REQUIRE(game.blocks().empty());
+    click(70,374);click(160,450);
+    for(int i=0;i<400;++i)session.advance(FixedStepper::step_seconds);
+    frame();REQUIRE(game.phase()==BuildBreak::Phase::aim);
+    for(int shot=0;shot<3;++shot) {
+        click(160,230);REQUIRE(game.phase()==BuildBreak::Phase::flight);
+        for(int i=0;i<730;++i)session.advance(FixedStepper::step_seconds);
+        frame();
+    }
+    REQUIRE(game.phase()==BuildBreak::Phase::result);
+    capture_lab(std::getenv("CORESIM_MATCH_FINAL_IMAGE"));
+    result_action();REQUIRE(game.round()==0);REQUIRE(game.phase()==BuildBreak::Phase::build);
+    REQUIRE(game.score(1)==0);REQUIRE(game.score(2)==0);REQUIRE(game.blocks().empty());
+    frame();REQUIRE_FALSE(ImGui::FindWindowByName("Match result")->Active);
     glDeleteRenderbuffers(1,&depth);
     glDeleteTextures(1,&texture);
     glDeleteFramebuffers(1,&framebuffer);

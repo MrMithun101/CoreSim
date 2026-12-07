@@ -81,6 +81,7 @@ void Application::render() {
         }
         if(!session_.scene().editor() && !session_.scene().game() && !session_.particle_lab())profiler_panel_.draw(profiler_,true);
         studio_panel_.draw_particle_debug(session_,camera_);
+        studio_panel_.draw_game_feedback(session_,camera_);
         profiler_panel_.render();
     }
     ScopedProfiler presentation(&profiler_, ProfileSection::presentation);

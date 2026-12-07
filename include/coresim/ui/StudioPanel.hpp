@@ -10,6 +10,7 @@ class StudioPanel {
   public:
     // Called after ImGui NewFrame, before simulation update. True resets the camera.
     bool draw(StudioSession& session, Camera& camera);
+    void draw_game_feedback(const StudioSession& session, const Camera& camera);
     void draw_particle_debug(const StudioSession& session, const Camera& camera);
     void set_submission_ms(double ms) {
         editor_.submission_ms = ms;

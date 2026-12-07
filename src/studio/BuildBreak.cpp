@@ -173,12 +173,20 @@ void BuildBreak::starter() {
                 layout_.push_back({x, z});
     rebuild();
 }
+bool BuildBreak::block_outside(Entity entity) const {
+    // One predicate drives the score, live counter, and visual feedback.
+    if (std::find(blocks_.begin(), blocks_.end(), entity) == blocks_.end())
+        return false;
+    const auto* transform = world_.transform(entity);
+    if (!transform)
+        return false;
+    const auto p = transform->position;
+    return !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
+           std::abs(p.x) > 2.75F || std::abs(p.z) > 2.75F || p.y < -.5F;
+}
 int BuildBreak::outside() const {
-    return static_cast<int>(std::count_if(blocks_.begin(), blocks_.end(), [&](Entity id) {
-        const auto p = world_.transform(id)->position;
-        return !std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z) ||
-               std::abs(p.x) > 2.75F || std::abs(p.z) > 2.75F || p.y < -.5F;
-    }));
+    return static_cast<int>(std::count_if(blocks_.begin(), blocks_.end(),
+                                          [&](Entity id) { return block_outside(id); }));
 }
 void BuildBreak::start_attack() {
     require(Phase::build);
