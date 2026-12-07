@@ -38,6 +38,14 @@ int main() {
         check(actual.phase()==BuildBreak::Phase::aim,"starter settles with real physics");
         for(int shot=0;shot<3&&actual.phase()==BuildBreak::Phase::aim;++shot){actual.fire(0,8,16);for(int i=0;i<800&&actual.running();++i){physics.step(real,1.F/120);actual.after_step(1.F/120);}}
         check(actual.phase()==BuildBreak::Phase::result,"real match resolves");check(actual.score(1)+actual.score(2)==1,"real match exactly one point");
+        actual.retry_defense();actual.start_attack();
+        for(int i=0;i<400&&actual.running();++i){physics.step(real,1.F/120);actual.after_step(1.F/120);}
+        for(int shot=0;shot<3&&actual.phase()==BuildBreak::Phase::aim;++shot){actual.fire(25,35,22);for(int i=0;i<800&&actual.running();++i){physics.step(real,1.F/120);actual.after_step(1.F/120);}}
+        check(actual.round_winner()==actual.builder(),"real missed shots preserve core");
+        World classic_world;BuildBreak classic(classic_world);classic.starter();classic.start_attack();
+        for(int i=0;i<400&&classic.running();++i){physics.step(classic_world,1.F/120);classic.after_step(1.F/120);}
+        for(int shot=0;shot<3;++shot){classic.fire(0,8,16);for(int i=0;i<800&&classic.running();++i){physics.step(classic_world,1.F/120);classic.after_step(1.F/120);}}
+        check(classic.phase()==BuildBreak::Phase::result&&classic.score(2)==classic.outside()&&classic.score(2)>0,"classic mode retains block scoring");
         std::cout<<"Protect the Core rules passed; real starter winner P"<<actual.round_winner()<<"\n";
     } catch(const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}
 }
