@@ -1,0 +1,39 @@
+name: browser-feasibility
+on:
+  push:
+    branches: [experiment/build-it-break-it]
+    paths: ['web/**', 'src/**', 'include/**', '.github/workflows/browser.yml']
+  pull_request:
+    paths: ['web/**', 'src/**', 'include/**', '.github/workflows/browser.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Emscripten SDK
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
+          "$RUNNER_TEMP/emsdk/emsdk" install 4.0.10
+          "$RUNNER_TEMP/emsdk/emsdk" activate 4.0.10
+      - name: Build WebAssembly
+        run: |
+          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          emcmake cmake -S web -B build-web -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-web --parallel 2
+      - name: Exercise actual wasm physics and both match rounds
+        run: node web/smoke.mjs build-web/coresim.mjs
+      - name: Package static browser prototype
+        uses: actions/upload-artifact@v4
+        with:
+          name: coresim-browser
+          path: |
+            build-web/index.html
+            build-web/style.css
+            build-web/app.mjs
+            build-web/coresim.mjs
+            build-web/coresim.wasm
+          if-no-files-found: error
