@@ -7,7 +7,7 @@ GLFW/OpenGL/ImGui shell. The native application is unchanged.
 ## Run the artifact
 
 Download `coresim-browser` from the `browser-feasibility` GitHub Actions run on
-`experiment/build-it-break-it`. Extract its five files into `build-web`, then:
+`experiment/build-it-break-it`. Extract its files into `build-web`, then:
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1 --directory build-web
@@ -15,7 +15,7 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory build-web
 
 Open <http://localhost:8080>. Do not open index.html directly: wasm requires HTTP.
 Stop the server with Ctrl+C. No account, backend service, API key, or isolation
-headers are needed. This milestone does not publish a public site.
+headers are needed. The public playtest is now at https://coresim-playground.vercel.app.
 
 ## Compile
 
@@ -79,7 +79,7 @@ files total 170,804 bytes uncompressed, including the 122,640-byte wasm module.
 
 Chrome, Firefox, Safari and lower-end/mobile hardware need separate testing
 before public release. Next: browser compatibility and usability playtests,
-then static hosting if those checks pass.
+then continued public playtesting. See browser-deployment.md for current coverage.
 
 [Successful browser build and tests](https://github.com/MrMithun101/CoreSim/actions/runs/47893685929).
 The SDK build ran in CI because this Mac had less than 1 GB free; only the small

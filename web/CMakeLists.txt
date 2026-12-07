@@ -31,6 +31,6 @@ target_link_options(coresim PRIVATE --bind --no-entry -fexceptions
     -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web,node
     -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=268435456)
 set_target_properties(coresim PROPERTIES SUFFIX ".mjs")
-foreach(asset index.html app.mjs style.css)
+foreach(asset index.html app.mjs style.css vercel.json)
     configure_file(${asset} ${asset} COPYONLY)
 endforeach()
